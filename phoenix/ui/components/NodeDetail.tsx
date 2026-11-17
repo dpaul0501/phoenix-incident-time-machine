@@ -1,53 +1,81 @@
 'use client'
 
 import { type GraphNode } from '@/lib/demo'
-import { Badge } from './ui/Badge'
+
+const SEV_COLOR: Record<string, string> = {
+  CRITICAL: 'text-red',
+  ERROR:    'text-red',
+  WARN:     'text-amber',
+  INFO:     'text-ink3',
+}
 
 export function NodeDetail({ node }: { node: GraphNode | null }) {
   if (!node) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-text3 text-sm select-none">
-        <span className="text-2xl mb-2 opacity-30">◆</span>
-        Select a node
+      <div className="flex flex-col items-center justify-center h-full gap-2 text-ink3 select-none animate-fade-in">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" opacity=".3">
+          <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.5" />
+          <circle cx="10" cy="10" r="3" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+        <span className="text-xs">Select a node</span>
       </div>
     )
   }
 
   return (
-    <div className="p-4 flex flex-col gap-4 animate-fade-in">
+    <div className="p-4 flex flex-col gap-5 animate-slide-up">
+
+      {/* Header */}
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <div className="font-medium text-sm">{node.service}</div>
-          <div className="mono text-text3 text-xs mt-0.5">{node.sourceType}</div>
+        <div className="min-w-0">
+          <div className="font-medium text-sm text-ink truncate">{node.service}</div>
+          <div className="mono text-2xs text-ink3 mt-0.5">{node.sourceType}</div>
         </div>
-        <Badge label={node.severity} />
+        <span className={`mono text-2xs font-medium shrink-0 ${SEV_COLOR[node.severity]}`}>
+          {node.severity}
+        </span>
       </div>
 
+      {/* Root cause callout */}
       {node.isRootCause && (
-        <div className="rounded bg-fire/10 border border-fire/20 px-3 py-2 flex items-center gap-2">
-          <span className="text-fire text-xs font-medium">Root cause</span>
+        <div className="rounded border border-fire/25 bg-fire/5 px-3 py-2.5">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs font-medium text-fire">Root cause</span>
+            {node.confidence != null && (
+              <span className="mono text-2xs text-fire">{Math.round(node.confidence * 100)}%</span>
+            )}
+          </div>
           {node.confidence != null && (
-            <span className="mono text-xs text-fire ml-auto">{Math.round(node.confidence * 100)}% confidence</span>
+            <div className="h-0.5 bg-line2 rounded-full overflow-hidden">
+              <div className="h-full bg-fire rounded-full" style={{ width: `${node.confidence * 100}%` }} />
+            </div>
           )}
         </div>
       )}
 
+      {/* Message */}
       <div>
-        <div className="text-text3 text-xs uppercase tracking-widest mb-1">Message</div>
-        <p className="text-text2 text-sm leading-relaxed">{node.message}</p>
+        <div className="text-2xs text-ink3 uppercase tracking-widest mb-1.5">Event</div>
+        <p className="text-xs text-ink2 leading-relaxed">{node.message}</p>
       </div>
 
-      <div>
-        <div className="text-text3 text-xs uppercase tracking-widest mb-1">Timestamp</div>
-        <span className="mono text-xs text-text2">
-          {new Date(node.timestamp).toUTCString()}
-        </span>
+      {/* Meta */}
+      <div className="flex flex-col gap-2.5">
+        <div>
+          <div className="text-2xs text-ink3 uppercase tracking-widest mb-1">Time</div>
+          <span className="mono text-2xs text-ink2">
+            {new Date(node.timestamp).toLocaleString('en-GB', {
+              timeZone: 'UTC', day: 'numeric', month: 'short',
+              hour: '2-digit', minute: '2-digit', second: '2-digit',
+            })} UTC
+          </span>
+        </div>
+        <div>
+          <div className="text-2xs text-ink3 uppercase tracking-widest mb-1">ID</div>
+          <span className="mono text-2xs text-ink3">{node.id}</span>
+        </div>
       </div>
 
-      <div>
-        <div className="text-text3 text-xs uppercase tracking-widest mb-1">Event ID</div>
-        <span className="mono text-xs text-text3">{node.id}</span>
-      </div>
     </div>
   )
 }

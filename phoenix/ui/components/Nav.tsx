@@ -5,66 +5,56 @@ import { usePathname } from 'next/navigation'
 
 export function Nav() {
   const path = usePathname()
+  const onIncident = path.startsWith('/incidents/INC-')
 
   return (
-    <header className="h-12 flex items-center px-6 border-b border-border bg-surface shrink-0">
-      <Link href="/" className="flex items-center gap-2.5 mr-8">
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-          <path
-            d="M9 1C6 4 3 5.5 3 9a6 6 0 0 0 12 0c0-3.5-3-5-6-8Z"
-            fill="var(--fire)"
-            fillOpacity="0.9"
-          />
-          <path
-            d="M9 7c-1 1.5-2 2.5-2 4a2 2 0 0 0 4 0c0-1.5-1-2.5-2-4Z"
-            fill="var(--bg)"
-            fillOpacity="0.6"
-          />
+    <header className="h-11 flex items-center px-5 border-b border-line bg-panel shrink-0 gap-4">
+
+      <Link href="/" className="flex items-center gap-2 mr-2 group">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M8 0.5C5.5 3.5 2 5 2 8.5a6 6 0 0 0 12 0C14 5 10.5 3.5 8 0.5Z" fill="var(--fire)" />
+          <path d="M8 6C6.8 7.5 6 8.8 6 10.5a2 2 0 0 0 4 0C10 8.8 9.2 7.5 8 6Z" fill="var(--bg)" fillOpacity=".55" />
         </svg>
-        <span className="font-semibold text-text tracking-tight">Phoenix</span>
+        <span className="font-semibold text-ink tracking-tight leading-none">Phoenix</span>
       </Link>
 
-      <nav className="flex items-center gap-1">
-        <NavLink href="/incidents" active={path.startsWith('/incidents')}>
-          Incidents
-        </NavLink>
-        <NavLink href="/graph" active={path === '/graph'}>
-          Graph
-        </NavLink>
-        <NavLink href="/sandbox" active={path === '/sandbox'}>
-          Sandbox
-        </NavLink>
+      <div className="vr h-4" />
+
+      <nav className="flex items-center gap-0.5">
+        {[
+          { href: '/incidents', label: 'Incidents', match: '/incidents' },
+          { href: '/graph',     label: 'Graph',     match: '/graph'     },
+          { href: '/sandbox',   label: 'Sandbox',   match: '/sandbox'   },
+        ].map(({ href, label, match }) => (
+          <Link
+            key={href}
+            href={href}
+            className={`px-2.5 py-1 rounded text-sm transition-colors leading-none ${
+              path.startsWith(match)
+                ? 'text-ink bg-panel2'
+                : 'text-ink2 hover:text-ink hover:bg-panel2'
+            }`}
+          >
+            {label}
+          </Link>
+        ))}
       </nav>
 
       <div className="ml-auto flex items-center gap-3">
-        <span className="flex items-center gap-1.5 text-teal text-xs mono">
-          <span className="w-1.5 h-1.5 rounded-full bg-teal animate-pulse-dot" />
+        {onIncident && (
+          <Link
+            href={`${path.split('/').slice(0, 3).join('/')}/report`}
+            className="text-xs text-ink2 hover:text-ink transition-colors"
+          >
+            Postmortem
+          </Link>
+        )}
+        <div className="flex items-center gap-1.5 text-teal text-xs mono">
+          <span className="w-1.5 h-1.5 rounded-full bg-teal animate-pulse-slow" />
           live
-        </span>
+        </div>
       </div>
-    </header>
-  )
-}
 
-function NavLink({
-  href,
-  active,
-  children,
-}: {
-  href: string
-  active: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <Link
-      href={href}
-      className={`px-3 py-1.5 rounded text-sm transition-colors ${
-        active
-          ? 'text-text bg-surface2'
-          : 'text-text2 hover:text-text hover:bg-surface2'
-      }`}
-    >
-      {children}
-    </Link>
+    </header>
   )
 }

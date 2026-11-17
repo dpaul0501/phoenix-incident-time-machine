@@ -2,152 +2,125 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Card } from '@/components/ui/Card'
-import { Badge } from '@/components/ui/Badge'
 import { DEMO_INCIDENT } from '@/lib/demo'
 
-type RunStatus = 'pending' | 'running' | 'pass' | 'fail'
-
-interface Run {
-  id:         string
-  label:      string
-  patch?:     string
-  status:     RunStatus
-  errorBefore: number
-  errorAfter:  number
-  events:     number
-}
-
-const RUNS: Run[] = [
-  { id: 'RUN-001', label: 'Baseline replay',   status: 'pass', errorBefore: 18.7, errorAfter: 18.7, events: 9 },
-  { id: 'RUN-002', label: 'With RC-A1B2-01',  patch: 'RC-A1B2-01', status: 'pass', errorBefore: 18.7, errorAfter: 0.1,  events: 9 },
-  { id: 'RUN-003', label: 'With RC-A1B2-02',  patch: 'RC-A1B2-02', status: 'pass', errorBefore: 18.7, errorAfter: 2.3,  events: 9 },
-  { id: 'RUN-004', label: 'With RC-A1B2-03',  patch: 'RC-A1B2-03', status: 'fail', errorBefore: 18.7, errorAfter: 18.7, events: 9 },
+const RUNS = [
+  { id: 'RUN-001', label: 'Baseline replay',  patch: null,          status: 'pass' as const, before: 18.7, after: 18.7 },
+  { id: 'RUN-002', label: 'Patch RC-A1B2-01', patch: 'RC-A1B2-01', status: 'pass' as const, before: 18.7, after: 0.1  },
+  { id: 'RUN-003', label: 'Patch RC-A1B2-02', patch: 'RC-A1B2-02', status: 'pass' as const, before: 18.7, after: 2.3  },
+  { id: 'RUN-004', label: 'Patch RC-A1B2-03', patch: 'RC-A1B2-03', status: 'fail' as const, before: 18.7, after: 18.7 },
 ]
 
 export default function SimulationPage() {
-  const [selected, setSelected] = useState<string>('RUN-002')
+  const [selId, setSelId] = useState('RUN-002')
   const inc = DEMO_INCIDENT
-
-  const run = RUNS.find(r => r.id === selected) ?? RUNS[0]
+  const run = RUNS.find(r => r.id === selId) ?? RUNS[0]
 
   return (
-    <div className="max-w-6xl mx-auto w-full px-6 py-8 flex flex-col gap-6">
+    <div className="flex h-[calc(100vh-44px)] overflow-hidden">
 
-      <div className="flex items-center gap-3">
-        <Link href={`/incidents/${inc.id}`} className="text-text3 hover:text-text2 text-sm transition-colors">
-          ← Workspace
-        </Link>
-        <div className="w-px h-4 bg-border2" />
-        <span className="text-sm font-medium">Sandbox simulations</span>
-        <Badge label={inc.id} />
-      </div>
+      {/* Sidebar */}
+      <div className="w-56 border-r border-line flex flex-col shrink-0">
+        <div className="px-4 py-3 border-b border-line">
+          <Link href={`/incidents/${inc.id}`} className="text-2xs text-ink3 hover:text-ink2 transition-colors">← workspace</Link>
+          <div className="font-medium text-sm text-ink mt-2">Sandbox runs</div>
+          <div className="mono text-2xs text-ink3 mt-0.5">{inc.id}</div>
+        </div>
 
-      <div className="grid grid-cols-[260px_1fr] gap-4">
-
-        {/* Run list */}
-        <div className="flex flex-col gap-2">
-          <div className="text-text3 text-[10px] uppercase tracking-widest mb-1">Runs</div>
+        <div className="flex flex-col gap-1 p-2 overflow-y-auto flex-1">
           {RUNS.map(r => (
             <button
               key={r.id}
-              onClick={() => setSelected(r.id)}
+              onClick={() => setSelId(r.id)}
               className={`text-left px-3 py-2.5 rounded border transition-colors ${
-                r.id === selected
-                  ? 'bg-surface2 border-border2 text-text'
-                  : 'bg-surface border-border text-text2 hover:bg-surface2'
+                r.id === selId ? 'bg-panel2 border-line2' : 'bg-panel border-line hover:bg-panel2'
               }`}
             >
+              <div className="text-xs font-medium text-ink leading-snug mb-1">{r.label}</div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium">{r.label}</span>
-                <span className={`text-[9px] mono uppercase ${r.status === 'pass' ? 'text-teal' : r.status === 'fail' ? 'text-red' : 'text-text3'}`}>
-                  {r.status}
-                </span>
+                <span className="mono text-2xs text-ink3">{r.id}</span>
+                <span className={`mono text-2xs ${r.status === 'pass' ? 'text-teal' : 'text-red'}`}>{r.status}</span>
               </div>
-              <div className="mono text-text3 text-[10px] mt-0.5">{r.id}</div>
             </button>
           ))}
         </div>
+      </div>
 
-        {/* Run detail */}
-        <div className="flex flex-col gap-4">
-          <Card className="p-5">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <div className="font-medium text-sm">{run.label}</div>
-                <div className="mono text-text3 text-xs mt-0.5">{run.id}</div>
-              </div>
-              <span className={`text-xs mono px-2 py-1 rounded border ${
-                run.status === 'pass' ? 'bg-teal/10 text-teal border-teal/20' :
-                run.status === 'fail' ? 'bg-red/10 text-red border-red/20' :
-                'bg-surface2 text-text3 border-border2'
-              }`}>
-                {run.status.toUpperCase()}
-              </span>
-            </div>
+      {/* Main */}
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
 
-            <div className="grid grid-cols-3 gap-6 py-4 border-y border-border">
+        {/* Run header */}
+        <div className="px-5 py-3.5 border-b border-line flex items-center gap-6 shrink-0">
+          <div>
+            <div className="font-medium text-sm text-ink">{run.label}</div>
+            <div className="mono text-2xs text-ink3 mt-0.5">{run.id}</div>
+          </div>
+          {run.patch && (
+            <>
+              <div className="vr h-8" />
               <div>
-                <div className="text-text3 text-[10px] uppercase tracking-widest mb-1">Error rate before</div>
-                <div className="text-2xl font-semibold tabular-nums text-red">{run.errorBefore}%</div>
-              </div>
-              <div>
-                <div className="text-text3 text-[10px] uppercase tracking-widest mb-1">Error rate after</div>
-                <div className={`text-2xl font-semibold tabular-nums ${run.errorAfter < 1 ? 'text-teal' : run.errorAfter < 5 ? 'text-amber' : 'text-red'}`}>
-                  {run.errorAfter}%
-                </div>
-              </div>
-              <div>
-                <div className="text-text3 text-[10px] uppercase tracking-widest mb-1">Events replayed</div>
-                <div className="text-2xl font-semibold tabular-nums">{run.events}</div>
-              </div>
-            </div>
-
-            {run.patch && (
-              <div className="mt-4 flex items-center gap-2">
-                <span className="text-text3 text-xs">Patch applied:</span>
-                <span className="mono text-xs text-fire">{run.patch}</span>
-                <Link
-                  href={`/incidents/${inc.id}/repair`}
-                  className="ml-auto text-xs text-text3 hover:text-text2 transition-colors"
-                >
-                  View diff →
+                <div className="mono text-2xs text-ink3 uppercase tracking-widest mb-1">Patch</div>
+                <Link href={`/incidents/${inc.id}/repair`} className="mono text-sm text-fire hover:underline">
+                  {run.patch}
                 </Link>
               </div>
-            )}
-          </Card>
-
-          {/* Visual diff of error rate */}
-          <Card className="p-5">
-            <div className="text-xs text-text3 uppercase tracking-widest mb-3">Error rate comparison</div>
-            <div className="space-y-3">
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-text2">Before patch</span>
-                  <span className="mono text-red">{run.errorBefore}%</span>
-                </div>
-                <div className="h-2 bg-border rounded">
-                  <div className="h-full bg-red/80 rounded transition-all" style={{ width: `${run.errorBefore}%` }} />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-text2">After patch</span>
-                  <span className={`mono ${run.errorAfter < 1 ? 'text-teal' : 'text-amber'}`}>{run.errorAfter}%</span>
-                </div>
-                <div className="h-2 bg-border rounded">
-                  <div
-                    className="h-full rounded transition-all"
-                    style={{
-                      width: `${run.errorAfter}%`,
-                      background: run.errorAfter < 1 ? 'var(--teal)' : run.errorAfter < 5 ? 'var(--amber)' : 'var(--red)',
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          </Card>
+            </>
+          )}
+          <div className="ml-auto mono text-2xs px-2 py-1 rounded border"
+            style={{
+              color:   run.status === 'pass' ? 'var(--teal)' : 'var(--red)',
+              borderColor: run.status === 'pass' ? 'rgba(0,200,150,.2)' : 'rgba(232,57,90,.2)',
+              background:  run.status === 'pass' ? 'var(--teal-muted)' : 'var(--red-muted)',
+            }}>
+            {run.status.toUpperCase()}
+          </div>
         </div>
+
+        {/* Outcome */}
+        <div className="flex-1 overflow-auto px-5 py-6 flex flex-col gap-6">
+
+          {/* Error rate comparison */}
+          <div>
+            <div className="mono text-2xs text-ink3 uppercase tracking-widest mb-4">Error rate comparison</div>
+            <div className="flex flex-col gap-4">
+              <ErrorBar label="Before patch" pct={run.before} color="var(--red)" />
+              <ErrorBar label="After patch"  pct={run.after}
+                color={run.after < 1 ? 'var(--teal)' : run.after < 5 ? 'var(--amber)' : 'var(--red)'} />
+            </div>
+          </div>
+
+          {/* Outcome summary */}
+          <div className={`rounded border p-4 ${
+            run.status === 'pass'
+              ? 'border-teal/20 bg-teal/5'
+              : 'border-red/20 bg-red/5'
+          }`}>
+            <div className={`text-xs font-medium mb-2 ${run.status === 'pass' ? 'text-teal' : 'text-red'}`}>
+              {run.status === 'pass' ? 'Failure prevented' : 'Failure reproduced'}
+            </div>
+            <p className="text-xs text-ink2 leading-relaxed">
+              {run.status === 'pass'
+                ? `Patch ${run.patch} prevented the original failure from reproducing. Error rate dropped from ${run.before}% to ${run.after}%. No new failures introduced.`
+                : 'This patch did not prevent the original failure. The error rate remains unchanged. Consider the alternative candidates.'}
+            </p>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+  )
+}
+
+function ErrorBar({ label, pct, color }: { label: string; pct: number; color: string }) {
+  return (
+    <div>
+      <div className="flex justify-between text-xs mb-1.5">
+        <span className="text-ink2">{label}</span>
+        <span className="mono font-medium tabular-nums" style={{ color }}>{pct}%</span>
+      </div>
+      <div className="h-1.5 bg-line2 rounded-full overflow-hidden">
+        <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: color }} />
       </div>
     </div>
   )
