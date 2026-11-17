@@ -1,0 +1,162 @@
+{
+  "incident": {
+    "incident_id": "INC-20241031-0042",
+    "title": "Payment service cascade failure — Halloween traffic spike",
+    "description": "Starting at 23:47 UTC, payment processing error rates spiked from 0.1% to 34% over 8 minutes, affecting 127,000 checkout attempts. The cascade originated in the inventory service after a deploy at 23:41 UTC.",
+    "severity": "CRITICAL",
+    "detected_at": "2024-10-31T23:47:12Z",
+    "resolved_at": "2024-11-01T00:38:44Z",
+    "affected_services": ["payment-service", "inventory-service", "cart-service", "api-gateway"],
+    "status": "POSTMORTEM",
+    "tags": {
+      "team": "platform",
+      "region": "us-east-1",
+      "environment": "production"
+    }
+  },
+  "events": [
+    {
+      "source_type": "DEPLOY",
+      "service": "inventory-service",
+      "timestamp": "2024-10-31T23:41:03Z",
+      "severity": "INFO",
+      "host": "deploy-runner-01",
+      "payload": {
+        "message": "Deployed inventory-service v2.14.1",
+        "commit_sha": "a1b2c3d4",
+        "deployer": "ci-bot",
+        "deploy_duration_s": 42,
+        "rollback_available": true,
+        "change_summary": "Added bulk inventory lock with 500ms timeout for high-traffic events"
+      }
+    },
+    {
+      "source_type": "METRIC",
+      "service": "inventory-service",
+      "timestamp": "2024-10-31T23:44:30Z",
+      "severity": "INFO",
+      "host": "inventory-01",
+      "payload": {
+        "metric": "db.lock_wait_duration_ms",
+        "value": 87,
+        "unit": "ms",
+        "message": "Lock wait duration at 87ms (baseline: 12ms)"
+      }
+    },
+    {
+      "source_type": "LOG",
+      "service": "inventory-service",
+      "timestamp": "2024-10-31T23:46:55Z",
+      "severity": "WARN",
+      "host": "inventory-01",
+      "trace_id": "trace-halloween-01",
+      "span_id": "span-inv-001",
+      "payload": {
+        "message": "Lock acquisition timeout after 500ms for SKU batch [SKU-10042..SKU-10289]",
+        "lock_wait_ms": 503,
+        "batch_size": 248,
+        "thread": "worker-pool-12"
+      }
+    },
+    {
+      "source_type": "LOG",
+      "service": "inventory-service",
+      "timestamp": "2024-10-31T23:47:02Z",
+      "severity": "ERROR",
+      "host": "inventory-02",
+      "trace_id": "trace-halloween-02",
+      "span_id": "span-inv-002",
+      "payload": {
+        "message": "Database connection pool exhausted: 50/50 connections in use",
+        "pool_size": 50,
+        "active_connections": 50,
+        "pending_requests": 189,
+        "exception": "PoolTimeoutError: No connections available after 5000ms"
+      }
+    },
+    {
+      "source_type": "LOG",
+      "service": "payment-service",
+      "timestamp": "2024-10-31T23:47:14Z",
+      "severity": "ERROR",
+      "host": "payment-01",
+      "trace_id": "trace-halloween-01",
+      "span_id": "span-pay-001",
+      "payload": {
+        "message": "Inventory reservation failed: timeout calling inventory-service /reserve",
+        "upstream_service": "inventory-service",
+        "timeout_ms": 3000,
+        "retry_count": 3,
+        "exception": "UpstreamTimeoutError: inventory-service did not respond within 3000ms"
+      }
+    },
+    {
+      "source_type": "ALERT",
+      "service": "payment-service",
+      "timestamp": "2024-10-31T23:47:30Z",
+      "severity": "CRITICAL",
+      "host": "alertmanager-01",
+      "payload": {
+        "message": "ALERT FIRING: payment-service error rate > 5% for 1m",
+        "error_rate_pct": 12.3,
+        "alert_name": "PaymentErrorRateHigh",
+        "runbook": "https://runbooks.internal/payment-errors"
+      }
+    },
+    {
+      "source_type": "METRIC",
+      "service": "api-gateway",
+      "timestamp": "2024-10-31T23:47:45Z",
+      "severity": "ERROR",
+      "host": "gateway-01",
+      "payload": {
+        "metric": "http.5xx_rate",
+        "value": 0.187,
+        "unit": "fraction",
+        "message": "5xx error rate at 18.7% (SLO threshold: 1%)"
+      }
+    },
+    {
+      "source_type": "LOG",
+      "service": "cart-service",
+      "timestamp": "2024-10-31T23:48:01Z",
+      "severity": "ERROR",
+      "host": "cart-01",
+      "trace_id": "trace-halloween-03",
+      "span_id": "span-cart-001",
+      "payload": {
+        "message": "Failed to complete checkout: payment reservation timed out",
+        "user_id": "usr-redacted",
+        "cart_value_usd": 127.43,
+        "payment_error": "PaymentServiceUnavailable"
+      }
+    },
+    {
+      "source_type": "CODE_CHANGE",
+      "service": "inventory-service",
+      "timestamp": "2024-10-31T23:41:03Z",
+      "severity": "INFO",
+      "payload": {
+        "commit_sha": "a1b2c3d4",
+        "diff_summary": "Changed inventory lock strategy from optimistic to pessimistic. Added bulk lock with 500ms timeout. Issue: timeout is per-item not per-batch, so 248 items = 248 × 500ms potential wait.",
+        "files_changed": ["src/inventory/lock_manager.py"],
+        "lines_added": 23,
+        "lines_removed": 8,
+        "author": "eng-tomas",
+        "pr_title": "feat: bulk inventory locking for flash sales (TICKET-4821)"
+      }
+    }
+  ],
+  "dependency_graph": {
+    "api-gateway": ["payment-service", "cart-service"],
+    "cart-service": ["payment-service", "inventory-service"],
+    "payment-service": ["inventory-service"],
+    "inventory-service": ["postgres-primary"]
+  },
+  "expected_root_cause": {
+    "service": "inventory-service",
+    "description": "New bulk inventory lock implementation in v2.14.1 applies 500ms timeout per-item rather than per-batch. With 248 items in a batch, this creates a potential 124-second cumulative wait. Under Halloween traffic spike, database connection pool exhausted, causing cascade timeout to payment-service.",
+    "confidence": 0.94,
+    "fix_description": "Change lock timeout to be per-batch (not per-item): `acquire_lock(batch, timeout=500)` instead of `[acquire_lock(item, timeout=500) for item in batch]`"
+  }
+}

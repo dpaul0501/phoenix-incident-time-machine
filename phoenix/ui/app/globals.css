@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --phoenix-bg: #0a0a0f;
+  --phoenix-surface: #12121a;
+  --phoenix-fire: #ff6b2b;
+  --phoenix-teal: #00d4aa;
+  --phoenix-error: #ff3366;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--phoenix-bg);
+  color: #e2e8f0;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--phoenix-surface);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2a2a3a;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3a3a4a;
+}
+
+/* Monospace text — used for all timestamps, event IDs, diffs */
+.mono {
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-feature-settings: "liga" 1, "calt" 1;
+}
+
+/* Confidence score colors */
+.confidence-high { color: var(--phoenix-teal); }
+.confidence-medium { color: var(--phoenix-fire); }
+.confidence-low { color: #6b7280; }
+
+/* Root cause node highlight */
+.root-cause-node {
+  filter: drop-shadow(0 0 8px rgba(255, 107, 43, 0.5));
+}
+
+/* Diff viewer */
+.diff-add { background: rgba(0, 212, 170, 0.1); border-left: 3px solid var(--phoenix-teal); }
+.diff-remove { background: rgba(255, 51, 102, 0.1); border-left: 3px solid var(--phoenix-error); }
+.diff-context { background: transparent; border-left: 3px solid transparent; }
