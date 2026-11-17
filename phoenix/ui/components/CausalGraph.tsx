@@ -1,277 +1,176 @@
-/**
- * CausalGraph — Interactive D3.js force-directed causal graph.
- *
- * Shows events as nodes and causal relationships as directed edges.
- * Root cause nodes are highlighted with the phoenix flame icon.
- * Supports:
- * - Click node: show event detail
- * - Ctrl+click node: toggle counterfactual removal
- * - Zoom/pan
- * - Animated edge traversal during replay
- */
-
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
 import * as d3 from 'd3'
+import { type GraphNode, type GraphEdge } from '@/lib/demo'
 
-interface GraphNode {
-  id: string
-  service: string
-  sourceType: string
-  timestamp: string
-  severity: 'INFO' | 'WARN' | 'ERROR' | 'CRITICAL'
-  isRootCause: boolean
-  confidence?: number
-  payload?: Record<string, unknown>
+const SEV_COLOR: Record<string, string> = {
+  INFO:     '#55556a',
+  WARN:     '#d97706',
+  ERROR:    '#e83a5a',
+  CRITICAL: '#e83a5a',
 }
 
-interface GraphEdge {
-  id: string
-  source: string
-  target: string
-  confidence: number
-  mechanism: string
-  lagMs?: number
-}
-
-interface CausalGraphProps {
+interface Props {
   nodes: GraphNode[]
   edges: GraphEdge[]
-  onNodeSelect?: (node: GraphNode | null) => void
-  onCounterfactualToggle?: (nodeId: string, removed: boolean) => void
-  replayTimestamp?: string | null
+  onSelect?: (node: GraphNode | null) => void
 }
 
-const SEVERITY_COLORS: Record<string, string> = {
-  INFO: '#6b7280',
-  WARN: '#f59e0b',
-  ERROR: '#ff3366',
-  CRITICAL: '#ff3366',
-}
-
-const SOURCE_TYPE_SHAPES: Record<string, string> = {
-  LOG: 'circle',
-  METRIC: 'rect',
-  TRACE: 'diamond',
-  DEPLOY: 'triangle',
-  ALERT: 'star',
-}
-
-export function CausalGraph({
-  nodes,
-  edges,
-  onNodeSelect,
-  onCounterfactualToggle,
-}: CausalGraphProps) {
-  const svgRef = useRef<SVGSVGElement>(null)
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-  const [removedNodes, setRemovedNodes] = useState<Set<string>>(new Set())
+export function CausalGraph({ nodes, edges, onSelect }: Props) {
+  const svgRef  = useRef<SVGSVGElement>(null)
+  const [selected, setSelected] = useState<string | null>(null)
 
   useEffect(() => {
     if (!svgRef.current || nodes.length === 0) return
 
-    const svg = d3.select(svgRef.current)
+    const el     = svgRef.current
+    const width  = el.clientWidth  || 760
+    const height = el.clientHeight || 440
+    const svg    = d3.select(el)
+
     svg.selectAll('*').remove()
 
-    const width = svgRef.current.clientWidth || 800
-    const height = svgRef.current.clientHeight || 500
+    const defs = svg.append('defs')
 
-    // Zoom/pan container
-    const g = svg
-      .append('g')
-      .attr('class', 'graph-container')
+    // Arrow marker
+    defs.append('marker')
+      .attr('id', 'arrow')
+      .attr('viewBox', '0 -4 8 8')
+      .attr('refX', 22)
+      .attr('refY', 0)
+      .attr('markerWidth', 5)
+      .attr('markerHeight', 5)
+      .attr('orient', 'auto')
+      .append('path')
+      .attr('d', 'M0,-4L8,0L0,4')
+      .attr('fill', '#2a2a3a')
+
+    defs.append('marker')
+      .attr('id', 'arrow-root')
+      .attr('viewBox', '0 -4 8 8')
+      .attr('refX', 26)
+      .attr('refY', 0)
+      .attr('markerWidth', 5)
+      .attr('markerHeight', 5)
+      .attr('orient', 'auto')
+      .append('path')
+      .attr('d', 'M0,-4L8,0L0,4')
+      .attr('fill', '#e8622a')
+
+    // Glow filter for root cause
+    const filter = defs.append('filter').attr('id', 'glow').attr('x', '-50%').attr('y', '-50%').attr('width', '200%').attr('height', '200%')
+    filter.append('feGaussianBlur').attr('stdDeviation', '4').attr('result', 'blur')
+    const feMerge = filter.append('feMerge')
+    feMerge.append('feMergeNode').attr('in', 'blur')
+    feMerge.append('feMergeNode').attr('in', 'SourceGraphic')
+
+    const g = svg.append('g')
 
     svg.call(
       d3.zoom<SVGSVGElement, unknown>()
-        .scaleExtent([0.2, 4])
-        .on('zoom', (event) => {
-          g.attr('transform', event.transform)
-        })
+        .scaleExtent([0.3, 3])
+        .on('zoom', e => g.attr('transform', e.transform))
     )
 
-    // Arrow marker for directed edges
-    svg.append('defs')
-      .selectAll('marker')
-      .data(['default', 'root-cause'])
-      .join('marker')
-      .attr('id', d => `arrow-${d}`)
-      .attr('viewBox', '0 -5 10 10')
-      .attr('refX', 20)
-      .attr('refY', 0)
-      .attr('markerWidth', 6)
-      .attr('markerHeight', 6)
-      .attr('orient', 'auto')
-      .append('path')
-      .attr('fill', (d) => d === 'root-cause' ? '#ff6b2b' : '#4b5563')
-      .attr('d', 'M0,-5L10,0L0,5')
-
-    // Build D3 link/node arrays
-    const nodeMap = new Map(nodes.map(n => [n.id, n]))
+    const nodeMap = new Map(nodes.map(n => [n.id, { ...n }]))
     const links = edges
       .filter(e => nodeMap.has(e.source) && nodeMap.has(e.target))
-      .map(e => ({
-        ...e,
-        source: e.source,
-        target: e.target,
-      }))
+      .map(e => ({ ...e }))
 
-    // Force simulation
-    const simulation = d3.forceSimulation(nodes as d3.SimulationNodeDatum[])
-      .force('link', d3.forceLink(links).id((d: any) => d.id).distance(120).strength(0.5))
-      .force('charge', d3.forceManyBody().strength(-400))
-      .force('center', d3.forceCenter(width / 2, height / 2))
-      .force('collision', d3.forceCollide(40))
+    const sim = d3.forceSimulation(nodes as d3.SimulationNodeDatum[])
+      .force('link',      d3.forceLink(links).id((d: any) => d.id).distance(130).strength(0.6))
+      .force('charge',    d3.forceManyBody().strength(-500))
+      .force('center',    d3.forceCenter(width / 2, height / 2))
+      .force('collision', d3.forceCollide(36))
 
-    // Draw edges
     const link = g.append('g')
       .selectAll('line')
       .data(links)
       .join('line')
-      .attr('class', 'causal-edge')
-      .attr('stroke', (d) => {
-        const opacity = Math.round(d.confidence * 255).toString(16).padStart(2, '0')
-        return `#4b5563${opacity}`
+      .attr('stroke', (d: any) => {
+        const sourceNode = nodeMap.get(typeof d.source === 'object' ? d.source.id : d.source)
+        return sourceNode?.isRootCause ? '#e8622a' : '#2a2a3a'
       })
-      .attr('stroke-width', (d) => Math.max(1, d.confidence * 4))
-      .attr('marker-end', 'url(#arrow-default)')
-      .style('cursor', 'pointer')
-      .on('click', (_, d) => {
-        // Show edge detail (mechanism)
+      .attr('stroke-width', (d: any) => Math.max(1, d.confidence * 3.5))
+      .attr('stroke-opacity', (d: any) => 0.4 + d.confidence * 0.5)
+      .attr('marker-end', (d: any) => {
+        const sourceNode = nodeMap.get(typeof d.source === 'object' ? d.source.id : d.source)
+        return sourceNode?.isRootCause ? 'url(#arrow-root)' : 'url(#arrow)'
       })
 
-    // Edge confidence labels
-    const edgeLabels = g.append('g')
-      .selectAll('text')
-      .data(links)
-      .join('text')
-      .attr('class', 'edge-label mono text-xs fill-gray-500')
-      .attr('text-anchor', 'middle')
-      .attr('font-size', '9px')
-      .attr('fill', '#6b7280')
-      .text(d => `${Math.round(d.confidence * 100)}%`)
-
-    // Draw nodes
-    const nodeGroup = g.append('g')
-      .selectAll('g')
+    const nodeG = g.append('g')
+      .selectAll<SVGGElement, GraphNode>('g')
       .data(nodes)
       .join('g')
-      .attr('class', 'causal-node')
       .style('cursor', 'pointer')
       .call(
         d3.drag<SVGGElement, GraphNode>()
-          .on('start', (event, d: any) => {
-            if (!event.active) simulation.alphaTarget(0.3).restart()
-            d.fx = d.x
-            d.fy = d.y
-          })
-          .on('drag', (event, d: any) => {
-            d.fx = event.x
-            d.fy = event.y
-          })
-          .on('end', (event, d: any) => {
-            if (!event.active) simulation.alphaTarget(0)
-            d.fx = null
-            d.fy = null
-          })
+          .on('start', (e, d: any) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y })
+          .on('drag',  (e, d: any) => { d.fx = e.x; d.fy = e.y })
+          .on('end',   (e, d: any) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null })
       )
-      .on('click', (event, d) => {
-        if (event.ctrlKey || event.metaKey) {
-          // Counterfactual toggle
-          const newRemoved = new Set(removedNodes)
-          if (newRemoved.has(d.id)) {
-            newRemoved.delete(d.id)
-            onCounterfactualToggle?.(d.id, false)
-          } else {
-            newRemoved.add(d.id)
-            onCounterfactualToggle?.(d.id, true)
-          }
-          setRemovedNodes(newRemoved)
-        } else {
-          setSelectedNodeId(d.id === selectedNodeId ? null : d.id)
-          onNodeSelect?.(d.id === selectedNodeId ? null : d)
-        }
+      .on('click', (_, d) => {
+        setSelected(prev => {
+          const next = prev === d.id ? null : d.id
+          onSelect?.(next ? d : null)
+          return next
+        })
       })
 
-    // Node circles
-    nodeGroup.append('circle')
-      .attr('r', (d) => d.isRootCause ? 20 : 12)
-      .attr('fill', (d) => {
-        if (removedNodes.has(d.id)) return '#2a2a3a'
-        if (d.isRootCause) return '#ff6b2b22'
-        return '#12121a'
-      })
-      .attr('stroke', (d) => {
-        if (removedNodes.has(d.id)) return '#4b5563'
-        if (d.isRootCause) return '#ff6b2b'
-        return SEVERITY_COLORS[d.severity] || '#6b7280'
-      })
-      .attr('stroke-width', (d) => d.isRootCause ? 2.5 : 1.5)
-      .attr('filter', (d) => d.isRootCause ? 'url(#fire-glow)' : null)
+    // Node ring
+    nodeG.append('circle')
+      .attr('r',    d => d.isRootCause ? 22 : 13)
+      .attr('fill', d => d.isRootCause ? 'rgba(232,98,42,0.1)' : 'var(--surface)')
+      .attr('stroke',       d => d.isRootCause ? '#e8622a' : SEV_COLOR[d.severity])
+      .attr('stroke-width', d => d.isRootCause ? 2 : 1.5)
+      .attr('filter',       d => d.isRootCause ? 'url(#glow)' : null)
 
-    // Root cause flame icon
-    nodeGroup.filter(d => d.isRootCause)
-      .append('text')
+    // Icon text
+    nodeG.append('text')
       .attr('text-anchor', 'middle')
       .attr('dominant-baseline', 'central')
-      .attr('font-size', '14px')
-      .text('🔥')
+      .attr('font-size', d => d.isRootCause ? '13px' : '9px')
+      .attr('fill',      d => d.isRootCause ? '#e8622a' : SEV_COLOR[d.severity])
+      .text(d => {
+        if (d.isRootCause) return '◆'
+        const icons: Record<string, string> = { LOG: '≡', METRIC: '~', TRACE: '◦', DEPLOY: '▲', ALERT: '!', CODE_CHANGE: '#' }
+        return icons[d.sourceType] ?? '·'
+      })
 
-    // Service label
-    nodeGroup.append('text')
+    // Service label below
+    nodeG.append('text')
       .attr('text-anchor', 'middle')
-      .attr('y', (d) => (d.isRootCause ? 28 : 20))
-      .attr('font-size', '9px')
-      .attr('fill', '#9ca3af')
+      .attr('y', d => d.isRootCause ? 32 : 22)
+      .attr('font-size', '8.5px')
       .attr('font-family', 'JetBrains Mono, monospace')
-      .text(d => d.service.substring(0, 14))
+      .attr('fill', '#55556a')
+      .text(d => d.service.replace(/-service$/, ''))
 
-    // Severity dot
-    nodeGroup.filter(d => !d.isRootCause)
-      .append('circle')
-      .attr('r', 3)
-      .attr('fill', d => SEVERITY_COLORS[d.severity] || '#6b7280')
-
-    // Simulation tick updates
-    simulation.on('tick', () => {
+    sim.on('tick', () => {
       link
         .attr('x1', (d: any) => d.source.x)
         .attr('y1', (d: any) => d.source.y)
         .attr('x2', (d: any) => d.target.x)
         .attr('y2', (d: any) => d.target.y)
-
-      edgeLabels
-        .attr('x', (d: any) => (d.source.x + d.target.x) / 2)
-        .attr('y', (d: any) => (d.source.y + d.target.y) / 2 - 6)
-
-      nodeGroup.attr('transform', (d: any) => `translate(${d.x},${d.y})`)
+      nodeG.attr('transform', (d: any) => `translate(${d.x},${d.y})`)
     })
 
-    return () => {
-      simulation.stop()
-    }
-  }, [nodes, edges, selectedNodeId, removedNodes, onNodeSelect, onCounterfactualToggle])
+    return () => { sim.stop() }
+  }, [nodes, edges, onSelect])
 
   return (
-    <div className="relative w-full h-full bg-phoenix-bg rounded-lg overflow-hidden border border-phoenix-border">
+    <div className="relative w-full h-full bg-bg rounded-lg overflow-hidden">
       {nodes.length === 0 && (
-        <div className="absolute inset-0 flex items-center justify-center text-phoenix-muted">
-          <div className="text-center">
-            <div className="text-4xl mb-3">🔥</div>
-            <div className="text-sm">No causal graph yet.</div>
-            <div className="text-xs mt-1">Ingest events and trigger graph construction.</div>
-          </div>
+        <div className="absolute inset-0 flex items-center justify-center text-text3 text-sm">
+          No causal data
         </div>
       )}
-      <svg
-        ref={svgRef}
-        className="w-full h-full"
-        style={{ minHeight: '400px' }}
-      />
-      <div className="absolute bottom-3 right-3 text-xs text-phoenix-muted font-mono">
-        <span className="mr-3">Click: select</span>
-        <span className="mr-3">⌘+Click: counterfactual</span>
-        <span>Scroll: zoom</span>
+      <svg ref={svgRef} className="w-full h-full" />
+      <div className="absolute bottom-3 right-3 flex gap-3 text-[10px] text-text3 mono select-none">
+        <span>drag nodes</span>
+        <span>scroll to zoom</span>
+        <span>click to inspect</span>
       </div>
     </div>
   )

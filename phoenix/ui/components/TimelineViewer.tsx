@@ -1,132 +1,111 @@
-/**
- * TimelineViewer — Horizontal timeline with event lanes and time scrubber.
- *
- * Shows events organized by source type (lane), with a scrubber that
- * drives the causal graph state. The incident window is highlighted in red.
- */
-
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { formatDistanceToNow, format, parseISO } from 'date-fns'
+import { useState } from 'react'
+import { type TimelineEvent } from '@/lib/demo'
 
-interface TimelineEvent {
-  id: string
-  service: string
-  sourceType: 'LOG' | 'METRIC' | 'TRACE' | 'DEPLOY' | 'ALERT' | 'CODE_CHANGE'
-  timestamp: string
-  severity: 'INFO' | 'WARN' | 'ERROR' | 'CRITICAL'
-  message: string
+const LANE_CFG = {
+  DEPLOY:      { color: '#d97706', label: 'Deploy' },
+  CODE_CHANGE: { color: '#7c3aed', label: 'Code'   },
+  ALERT:       { color: '#e83a5a', label: 'Alert'  },
+  METRIC:      { color: '#3b82f6', label: 'Metric' },
+  TRACE:       { color: '#06b6d4', label: 'Trace'  },
+  LOG:         { color: '#55556a', label: 'Log'    },
+} as const
+
+const SEV_OPACITY: Record<string, number> = { INFO: 0.35, WARN: 0.65, ERROR: 0.9, CRITICAL: 1 }
+
+function ts(iso: string) {
+  return new Date(iso).toLocaleTimeString('en-GB', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC',
+  })
 }
 
-interface TimelineViewerProps {
+interface Props {
   events: TimelineEvent[]
   incidentStart?: string
-  incidentEnd?: string
-  onTimeSelect?: (timestamp: string) => void
-  onEventSelect?: (event: TimelineEvent) => void
+  onSelect?: (event: TimelineEvent) => void
 }
 
-const LANE_CONFIG = {
-  DEPLOY:      { color: '#f59e0b', label: 'Deploys',  height: 24 },
-  CODE_CHANGE: { color: '#8b5cf6', label: 'Code',     height: 24 },
-  METRIC:      { color: '#3b82f6', label: 'Metrics',  height: 24 },
-  TRACE:       { color: '#06b6d4', label: 'Traces',   height: 24 },
-  LOG:         { color: '#6b7280', label: 'Logs',     height: 24 },
-  ALERT:       { color: '#ff3366', label: 'Alerts',   height: 24 },
-}
+export function TimelineViewer({ events, incidentStart, onSelect }: Props) {
+  const [hovered, setHovered] = useState<TimelineEvent | null>(null)
 
-const SEVERITY_OPACITY = {
-  INFO: 0.4,
-  WARN: 0.7,
-  ERROR: 0.9,
-  CRITICAL: 1.0,
-}
+  if (events.length === 0) return null
 
-export function TimelineViewer({
-  events,
-  incidentStart,
-  incidentEnd,
-  onTimeSelect,
-  onEventSelect,
-}: TimelineViewerProps) {
-  const [hoveredEvent, setHoveredEvent] = useState<TimelineEvent | null>(null)
-  const [scrubPosition, setScrubPosition] = useState<number | null>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
+  const times    = events.map(e => +new Date(e.timestamp))
+  const minT     = Math.min(...times)
+  const maxT     = Math.max(...times)
+  const span     = maxT - minT || 1
+  const pct      = (t: number) => ((t - minT) / span) * 100
 
-  if (events.length === 0) {
-    return (
-      <div className="bg-phoenix-surface rounded-lg border border-phoenix-border p-6 text-center text-phoenix-muted text-sm">
-        No events loaded yet. Ingest incident data to populate the timeline.
-      </div>
-    )
-  }
+  const laneOrder = Object.keys(LANE_CFG) as (keyof typeof LANE_CFG)[]
+  const usedTypes = new Set(events.map(e => e.sourceType))
+  const lanes     = laneOrder.filter(l => usedTypes.has(l))
 
-  const timestamps = events.map(e => new Date(e.timestamp).getTime())
-  const minTime = Math.min(...timestamps)
-  const maxTime = Math.max(...timestamps)
-  const timeRange = maxTime - minTime || 1
-
-  const timeToPercent = (ts: number) => ((ts - minTime) / timeRange) * 100
-
-  const laneTypes = Array.from(new Set(events.map(e => e.sourceType)))
-  const laneOrder: (keyof typeof LANE_CONFIG)[] = ['DEPLOY', 'CODE_CHANGE', 'ALERT', 'METRIC', 'TRACE', 'LOG']
-  const activeLanes = laneOrder.filter(l => laneTypes.includes(l))
+  const incidentPct = incidentStart ? pct(+new Date(incidentStart)) : null
 
   return (
-    <div ref={containerRef} className="bg-phoenix-surface rounded-lg border border-phoenix-border overflow-hidden">
-      {/* Time axis */}
-      <div className="px-16 py-2 border-b border-phoenix-border flex justify-between text-xs text-phoenix-muted font-mono">
-        <span>{format(new Date(minTime), 'HH:mm:ss')} UTC</span>
-        <span className="text-phoenix-fire text-center">
-          {incidentStart && `⚡ Incident @ ${format(parseISO(incidentStart), 'HH:mm:ss')}`}
-        </span>
-        <span>{format(new Date(maxTime), 'HH:mm:ss')} UTC</span>
+    <div className="bg-surface border border-border rounded-lg overflow-hidden">
+      {/* Time header */}
+      <div className="flex justify-between px-4 py-1.5 border-b border-border text-[10px] mono text-text3">
+        <span>{ts(new Date(minT).toISOString())} UTC</span>
+        {incidentStart && (
+          <span className="text-red">⚡ {ts(incidentStart)} UTC</span>
+        )}
+        <span>{ts(new Date(maxT).toISOString())} UTC</span>
       </div>
 
       {/* Lanes */}
       <div className="relative">
-        {incidentStart && incidentEnd && (
+        {incidentPct != null && (
           <div
-            className="absolute top-0 bottom-0 bg-phoenix-error opacity-10 pointer-events-none z-10"
+            className="absolute top-0 bottom-0 pointer-events-none z-10"
             style={{
-              left: `calc(4rem + ${timeToPercent(new Date(incidentStart).getTime())}% * (100% - 8rem) / 100)`,
-              width: `calc(${timeToPercent(new Date(incidentEnd).getTime()) - timeToPercent(new Date(incidentStart).getTime())}% * (100% - 8rem) / 100)`,
+              left: `calc(44px + ${incidentPct}% * (100% - 44px) / 100)`,
+              width: 1,
+              background: 'var(--red)',
+              opacity: 0.4,
             }}
           />
         )}
 
-        {activeLanes.map(laneType => {
-          const config = LANE_CONFIG[laneType]
-          const laneEvents = events.filter(e => e.sourceType === laneType)
+        {lanes.map(lane => {
+          const cfg        = LANE_CFG[lane]
+          const laneEvents = events.filter(e => e.sourceType === lane)
 
           return (
-            <div key={laneType} className="flex items-center border-b border-phoenix-border last:border-0" style={{ height: `${config.height + 16}px` }}>
-              <div className="w-16 px-2 text-xs font-mono shrink-0" style={{ color: config.color }}>
-                {config.label}
-              </div>
+            <div
+              key={lane}
+              className="flex items-center border-b border-border last:border-0"
+              style={{ height: 32 }}
+            >
+              <span
+                className="w-11 pl-2 text-[9px] mono shrink-0 uppercase tracking-wider"
+                style={{ color: cfg.color, opacity: 0.75 }}
+              >
+                {cfg.label}
+              </span>
               <div className="flex-1 relative h-full">
-                {laneEvents.map(event => (
-                  <div
-                    key={event.id}
-                    className="absolute top-1/2 -translate-y-1/2 cursor-pointer transition-transform hover:scale-150"
-                    style={{
-                      left: `${timeToPercent(new Date(event.timestamp).getTime())}%`,
-                    }}
-                    onMouseEnter={() => setHoveredEvent(event)}
-                    onMouseLeave={() => setHoveredEvent(null)}
-                    onClick={() => onEventSelect?.(event)}
+                {laneEvents.map(ev => (
+                  <button
+                    key={ev.id}
+                    className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 transition-transform hover:scale-150 focus:outline-none"
+                    style={{ left: `${pct(+new Date(ev.timestamp))}%` }}
+                    onMouseEnter={() => setHovered(ev)}
+                    onMouseLeave={() => setHovered(null)}
+                    onClick={() => onSelect?.(ev)}
+                    aria-label={ev.message}
                   >
                     <div
-                      className="rounded-sm"
                       style={{
-                        width: laneType === 'ALERT' ? 10 : 6,
-                        height: laneType === 'ALERT' ? 10 : 6,
-                        background: config.color,
-                        opacity: SEVERITY_OPACITY[event.severity],
+                        width:   lane === 'ALERT' ? 9 : lane === 'DEPLOY' ? 8 : 6,
+                        height:  lane === 'ALERT' ? 9 : lane === 'DEPLOY' ? 8 : 6,
+                        background: cfg.color,
+                        opacity: SEV_OPACITY[ev.severity],
+                        borderRadius: lane === 'DEPLOY' ? 1 : '50%',
+                        transform:    lane === 'DEPLOY' ? 'rotate(45deg)' : undefined,
                       }}
                     />
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -134,22 +113,19 @@ export function TimelineViewer({
         })}
       </div>
 
-      {/* Hover tooltip */}
-      {hoveredEvent && (
-        <div className="p-3 border-t border-phoenix-border bg-phoenix-surface-2 text-xs font-mono">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-phoenix-muted">{format(parseISO(hoveredEvent.timestamp), 'HH:mm:ss.SSS')}</span>
-            <span className="text-phoenix-fire">{hoveredEvent.service}</span>
-            <span className={`px-1 rounded text-xs ${
-              hoveredEvent.severity === 'CRITICAL' ? 'bg-phoenix-error text-white' :
-              hoveredEvent.severity === 'ERROR' ? 'text-phoenix-error' :
-              hoveredEvent.severity === 'WARN' ? 'text-phoenix-warn' :
-              'text-phoenix-muted'
-            }`}>{hoveredEvent.severity}</span>
+      {/* Hover row */}
+      <div className={`px-4 py-2 border-t border-border bg-surface2 transition-opacity ${hovered ? 'opacity-100' : 'opacity-0'}`} style={{ minHeight: 36 }}>
+        {hovered && (
+          <div className="flex items-center gap-3 text-xs">
+            <span className="mono text-text3">{ts(hovered.timestamp)}</span>
+            <span className="text-fire font-medium">{hovered.service}</span>
+            <span className={`mono ${hovered.severity === 'CRITICAL' || hovered.severity === 'ERROR' ? 'text-red' : hovered.severity === 'WARN' ? 'text-amber' : 'text-text3'}`}>
+              {hovered.severity}
+            </span>
+            <span className="text-text2 truncate">{hovered.message}</span>
           </div>
-          <div className="text-gray-300 truncate max-w-2xl">{hoveredEvent.message}</div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }

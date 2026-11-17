@@ -2,60 +2,65 @@
 @tailwind components;
 @tailwind utilities;
 
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
 :root {
-  --phoenix-bg: #0a0a0f;
-  --phoenix-surface: #12121a;
-  --phoenix-fire: #ff6b2b;
-  --phoenix-teal: #00d4aa;
-  --phoenix-error: #ff3366;
+  --bg:        #07070d;
+  --surface:   #0f0f18;
+  --surface-2: #161622;
+  --border:    #1e1e2e;
+  --border-2:  #2a2a3a;
+  --fire:      #e8622a;
+  --fire-dim:  rgba(232,98,42,0.12);
+  --fire-glow: rgba(232,98,42,0.25);
+  --teal:      #00c896;
+  --teal-dim:  rgba(0,200,150,0.1);
+  --red:       #e83a5a;
+  --red-dim:   rgba(232,58,90,0.12);
+  --amber:     #d97706;
+  --blue:      #3b82f6;
+  --purple:    #7c3aed;
+  --text:      #e8e8f0;
+  --text-2:    #9090a8;
+  --text-3:    #55556a;
 }
 
-* {
-  box-sizing: border-box;
-}
+*, *::before, *::after { box-sizing: border-box; }
+
+html { font-size: 14px; }
 
 body {
-  background-color: var(--phoenix-bg);
-  color: #e2e8f0;
+  background: var(--bg);
+  color: var(--text);
   font-family: 'Inter', system-ui, sans-serif;
+  font-weight: 400;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Scrollbar styling */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+::selection {
+  background: var(--fire-dim);
+  color: var(--fire);
 }
 
-::-webkit-scrollbar-track {
-  background: var(--phoenix-surface);
-}
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: #3a3a50; }
 
-::-webkit-scrollbar-thumb {
-  background: #2a2a3a;
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #3a3a4a;
-}
-
-/* Monospace text — used for all timestamps, event IDs, diffs */
 .mono {
   font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-feature-settings: "liga" 1, "calt" 1;
 }
 
-/* Confidence score colors */
-.confidence-high { color: var(--phoenix-teal); }
-.confidence-medium { color: var(--phoenix-fire); }
-.confidence-low { color: #6b7280; }
-
-/* Root cause node highlight */
-.root-cause-node {
-  filter: drop-shadow(0 0 8px rgba(255, 107, 43, 0.5));
+.glow-fire {
+  box-shadow: 0 0 0 1px var(--fire), 0 0 20px var(--fire-glow);
 }
 
-/* Diff viewer */
-.diff-add { background: rgba(0, 212, 170, 0.1); border-left: 3px solid var(--phoenix-teal); }
-.diff-remove { background: rgba(255, 51, 102, 0.1); border-left: 3px solid var(--phoenix-error); }
-.diff-context { background: transparent; border-left: 3px solid transparent; }
+.glow-teal {
+  box-shadow: 0 0 0 1px var(--teal), 0 0 20px var(--teal-dim);
+}
+
+.glow-red {
+  box-shadow: 0 0 0 1px var(--red), 0 0 20px var(--red-dim);
+}

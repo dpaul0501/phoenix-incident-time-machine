@@ -1,50 +1,20 @@
 import type { Metadata } from 'next'
-import { Inter } from 'next/font/google'
 import './globals.css'
-
-const inter = Inter({ subsets: ['latin'] })
+import { Nav } from '@/components/Nav'
 
 export const metadata: Metadata = {
-  title: 'PHOENIX: Incident Time Machine',
-  description: 'AI-powered incident reconstruction — causal investigation, historical replay, sandboxed simulation',
-  icons: {
-    icon: '/favicon.ico',
-  },
+  title: 'Phoenix',
+  description: 'Incident reconstruction and root cause analysis',
 }
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body className={`${inter.className} bg-phoenix-bg text-white min-h-screen`}>
-        <div className="flex flex-col min-h-screen">
-          <header className="border-b border-phoenix-border bg-phoenix-surface px-6 py-3 flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">🔥</span>
-              <span className="font-mono text-phoenix-fire font-bold tracking-wider text-sm uppercase">
-                PHOENIX
-              </span>
-              <span className="text-phoenix-muted text-xs font-mono">
-                Incident Time Machine
-              </span>
-            </div>
-            <div className="flex-1" />
-            <nav className="flex items-center gap-6 text-sm">
-              <a href="/incidents" className="text-phoenix-muted hover:text-white transition-colors">
-                Incidents
-              </a>
-              <a href="/docs" className="text-phoenix-muted hover:text-white transition-colors">
-                API Docs
-              </a>
-            </nav>
-          </header>
-          <main className="flex-1">
-            {children}
-          </main>
-        </div>
+    <html lang="en">
+      <body className="bg-bg text-text min-h-screen flex flex-col">
+        <Nav />
+        <main className="flex-1 flex flex-col">
+          {children}
+        </main>
       </body>
     </html>
   )
