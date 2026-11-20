@@ -1,20 +1,18 @@
-import { type Severity } from '@/lib/demo'
-
-const styles: Record<string, string> = {
-  CRITICAL: 'bg-[var(--red-dim)] text-red border border-red/20',
-  ERROR:    'bg-[var(--red-dim)] text-red border border-red/20',
-  WARN:     'bg-amber/10 text-amber border border-amber/20',
-  INFO:     'bg-surface2 text-text2 border border-border2',
-  RESOLVED:     'bg-[var(--teal-dim)] text-teal border border-teal/20',
-  INVESTIGATING:'bg-fire/10 text-fire border border-fire/20',
-  IDENTIFIED:   'bg-amber/10 text-amber border border-amber/20',
-  MITIGATED:    'bg-blue/10 text-blue border border-blue/20',
+const STYLES: Record<string, string> = {
+  CRITICAL:     'text-red   border-red/20   bg-red/5',
+  ERROR:        'text-red   border-red/20   bg-red/5',
+  WARN:         'text-amber border-amber/20 bg-amber/5',
+  INFO:         'text-ink3  border-line2',
+  RESOLVED:     'text-teal  border-teal/20  bg-teal/5',
+  INVESTIGATING:'text-fire  border-fire/20  bg-fire/5',
+  IDENTIFIED:   'text-amber border-amber/20 bg-amber/5',
+  MITIGATED:    'text-blue  border-blue/20  bg-blue/5',
 }
 
 export function Badge({ label, variant }: { label: string; variant?: string }) {
-  const v = (variant ?? label).toUpperCase()
+  const key = (variant ?? label).toUpperCase()
   return (
-    <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium mono tracking-wide ${styles[v] ?? 'bg-surface2 text-text2 border border-border2'}`}>
+    <span className={`inline-flex items-center px-1.5 py-0.5 rounded border mono text-2xs font-medium tracking-wide ${STYLES[key] ?? 'text-ink3 border-line2'}`}>
       {label}
     </span>
   )
