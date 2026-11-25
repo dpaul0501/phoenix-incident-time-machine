@@ -5,20 +5,21 @@ import { usePathname } from 'next/navigation'
 
 export function Nav() {
   const path = usePathname()
-  const onIncident = path.startsWith('/incidents/INC-')
+  const onIncident = /^\/incidents\/INC-/.test(path)
+  const incidentBase = onIncident ? path.split('/').slice(0, 3).join('/') : ''
 
   return (
-    <header className="h-11 flex items-center px-5 border-b border-line bg-panel shrink-0 gap-4">
+    <header className="h-14 flex items-center px-6 border-b border-line bg-panel shrink-0 gap-5">
 
-      <Link href="/" className="flex items-center gap-2 mr-2 group">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path d="M8 0.5C5.5 3.5 2 5 2 8.5a6 6 0 0 0 12 0C14 5 10.5 3.5 8 0.5Z" fill="var(--fire)" />
-          <path d="M8 6C6.8 7.5 6 8.8 6 10.5a2 2 0 0 0 4 0C10 8.8 9.2 7.5 8 6Z" fill="var(--bg)" fillOpacity=".55" />
+      <Link href="/" className="flex items-center gap-2.5 mr-1 group">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+          <path d="M10 1C6.5 4.5 3 6.5 3 11a7 7 0 0 0 14 0C17 6.5 13.5 4.5 10 1Z" fill="var(--fire)" />
+          <path d="M10 7.5c-1.6 2-3 3.5-3 5.5a3 3 0 0 0 6 0c0-2-1.4-3.5-3-5.5Z" fill="var(--bg)" fillOpacity=".55" />
         </svg>
-        <span className="font-semibold text-ink tracking-tight leading-none">Phoenix</span>
+        <span className="font-semibold text-base text-ink tracking-tight leading-none">Phoenix</span>
       </Link>
 
-      <div className="vr h-4" />
+      <div className="vr h-5" />
 
       <nav className="flex items-center gap-0.5">
         {[
@@ -29,7 +30,7 @@ export function Nav() {
           <Link
             key={href}
             href={href}
-            className={`px-2.5 py-1 rounded text-sm transition-colors leading-none ${
+            className={`px-3 py-1.5 rounded text-sm transition-colors leading-none ${
               path.startsWith(match)
                 ? 'text-ink bg-panel2'
                 : 'text-ink2 hover:text-ink hover:bg-panel2'
@@ -40,17 +41,17 @@ export function Nav() {
         ))}
       </nav>
 
-      <div className="ml-auto flex items-center gap-3">
+      <div className="ml-auto flex items-center gap-4">
         {onIncident && (
           <Link
-            href={`${path.split('/').slice(0, 3).join('/')}/report`}
-            className="text-xs text-ink2 hover:text-ink transition-colors"
+            href={`${incidentBase}/report`}
+            className="text-sm text-ink2 hover:text-ink transition-colors"
           >
             Postmortem
           </Link>
         )}
-        <div className="flex items-center gap-1.5 text-teal text-xs mono">
-          <span className="w-1.5 h-1.5 rounded-full bg-teal animate-pulse-slow" />
+        <div className="flex items-center gap-2 text-teal text-sm mono">
+          <span className="w-2 h-2 rounded-full bg-teal animate-pulse-slow" />
           live
         </div>
       </div>

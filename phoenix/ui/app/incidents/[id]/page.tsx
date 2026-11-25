@@ -6,193 +6,212 @@ import { CausalGraph } from '@/components/CausalGraph'
 import { TimelineViewer } from '@/components/TimelineViewer'
 import { NodeDetail } from '@/components/NodeDetail'
 import { AgentStatus } from '@/components/AgentStatus'
-import {
-  DEMO_INCIDENT,
-  DEMO_EVENTS,
-  DEMO_NODES,
-  DEMO_EDGES,
-  type GraphNode,
-} from '@/lib/demo'
+import { DEMO_INCIDENT, DEMO_EVENTS, DEMO_NODES, DEMO_EDGES, type GraphNode } from '@/lib/demo'
 
-type Panel = 'graph' | 'agents'
+type CentreTab = 'graph' | 'agents' | 'evidence'
 
 export default function IncidentWorkspace() {
   const [selected, setSelected] = useState<GraphNode | null>(null)
-  const [panel,    setPanel]    = useState<Panel>('graph')
+  const [tab,      setTab]      = useState<CentreTab>('graph')
   const inc = DEMO_INCIDENT
 
   return (
-    <div className="flex flex-col h-[calc(100vh-44px)] overflow-hidden">
+    <div className="flex flex-col h-[calc(100vh-56px)] overflow-hidden">
 
-      {/* ── Incident banner ───────────────────────────────────────────── */}
-      <div className="bg-panel border-b border-line px-5 py-3 flex items-center gap-4 shrink-0">
+      {/* ── Banner ─────────────────────────────────────────────────────── */}
+      <div className="bg-panel border-b border-line px-6 py-3 flex items-center gap-5 shrink-0">
+        <Link href="/incidents" className="text-sm text-ink3 hover:text-ink2 transition-colors shrink-0">← Incidents</Link>
+        <div className="vr h-5" />
 
-        <Link href="/incidents" className="text-ink3 hover:text-ink2 text-xs transition-colors shrink-0">
-          ← back
-        </Link>
-        <div className="vr h-4" />
-
-        {/* Title */}
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-sm text-ink leading-none truncate">{inc.title}</span>
-            <span className="mono text-2xs text-red shrink-0">{inc.severity}</span>
+          <div className="flex items-center gap-3">
+            <h1 className="text-base font-semibold text-ink truncate">{inc.title}</h1>
+            <span className="mono text-xs font-semibold text-red shrink-0 px-2 py-0.5 rounded border border-red/20 bg-red/5">
+              {inc.severity}
+            </span>
+            <span className="text-sm text-teal shrink-0">Resolved</span>
           </div>
-          <div className="mono text-2xs text-ink3 mt-0.5">{inc.id}</div>
+          <div className="mono text-xs text-ink3 mt-0.5">{inc.id}</div>
         </div>
 
-        {/* Metrics */}
-        <div className="flex items-center gap-6 shrink-0">
-          <Metric label="MTTR"       value={`${inc.mttr} min`}                                              color="amber" />
-          <Metric label="Confidence" value={`${Math.round((inc.rootCauseConfidence ?? 0) * 100)}%`}         color="teal"  />
-          <Metric label="Services"   value={`${inc.services.length}`}                                       />
+        <div className="flex items-center gap-8 shrink-0">
+          <Kpi label="MTTR"       value={`${inc.mttr} min`}                                              color="amber" />
+          <Kpi label="Confidence" value={`${Math.round((inc.rootCauseConfidence ?? 0) * 100)}%`}         color="teal"  />
+          <Kpi label="Blast radius" value={`${inc.services.length} services`}                            color="red"   />
         </div>
 
-        <div className="vr h-4" />
-
-        {/* Actions */}
+        <div className="vr h-5" />
         <div className="flex gap-2 shrink-0">
           <Link href={`/incidents/${inc.id}/simulation`}
-            className="px-3 py-1.5 rounded bg-panel2 border border-line2 text-xs text-ink2 hover:text-ink transition-colors">
+            className="px-4 py-2 rounded-lg border border-line2 text-sm text-ink2 hover:text-ink hover:bg-panel2 transition-colors">
             Sandbox
           </Link>
           <Link href={`/incidents/${inc.id}/repair`}
-            className="px-3 py-1.5 rounded bg-fire text-white text-xs font-medium hover:opacity-90 transition-opacity">
-            Repair
+            className="px-4 py-2 rounded-lg bg-fire text-white text-sm font-semibold hover:opacity-90 transition-opacity">
+            View repair →
           </Link>
         </div>
       </div>
 
-      {/* ── Timeline ──────────────────────────────────────────────────── */}
-      <div className="px-4 pt-3 pb-2 shrink-0">
+      {/* ── Timeline ───────────────────────────────────────────────────── */}
+      <div className="px-6 pt-4 pb-3 shrink-0">
         <TimelineViewer events={DEMO_EVENTS} incidentStart={inc.detectedAt} />
       </div>
 
-      {/* ── Three-column workspace ────────────────────────────────────── */}
-      <div className="flex flex-1 min-h-0 gap-0">
+      {/* ── Three-pane workspace ───────────────────────────────────────── */}
+      <div className="flex flex-1 min-h-0">
 
-        {/* Left column — root causes + affected services */}
-        <div className="w-56 shrink-0 border-r border-line flex flex-col overflow-y-auto">
+        {/* Left pane — root causes */}
+        <div className="w-72 shrink-0 border-r border-line flex flex-col overflow-y-auto bg-panel">
 
-          <SectionHeader>Root causes</SectionHeader>
+          <div className="px-5 pt-4 pb-2 text-xs font-semibold text-ink3 uppercase tracking-widest">Root causes</div>
 
-          {/* Primary root cause */}
-          <div className="mx-3 my-2 rounded border border-fire/25 bg-fire/5 p-3">
-            <div className="flex items-start justify-between gap-1 mb-2">
-              <span className="text-xs font-medium text-fire leading-snug">inventory-service</span>
-              <span className="mono text-2xs text-teal shrink-0">94%</span>
+          {/* Primary */}
+          <div className="mx-4 mb-3 rounded-xl border border-fire/30 bg-fire/5 overflow-hidden">
+            <div className="px-4 pt-4 pb-3">
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <span className="text-base font-semibold text-fire leading-snug">inventory-service</span>
+                <span className="mono text-sm font-bold text-teal shrink-0">94%</span>
+              </div>
+              <p className="text-sm text-ink2 leading-relaxed">
+                v2.14.1 applies a 500 ms lock timeout <em>per item</em>. At 248 items per batch, the cumulative wait exhausts all 50 DB connections and cascades to payment-service.
+              </p>
             </div>
-            <p className="text-2xs text-ink2 leading-relaxed">
-              v2.14.1 applies 500 ms lock timeout per item. At 248 items per batch, cumulative wait exhausts the DB connection pool and cascades to payment-service.
-            </p>
-            <ConfidenceBar pct={94} color="var(--fire)" />
+            <div className="h-1 bg-line">
+              <div className="h-full bg-fire" style={{ width: '94%' }} />
+            </div>
+            <div className="px-4 py-2.5 flex gap-2">
+              <Link href={`/incidents/${inc.id}/simulation`}
+                className="text-xs text-fire hover:underline">
+                Simulate counterfactual →
+              </Link>
+            </div>
           </div>
 
           {/* Secondary */}
-          <div className="mx-3 mb-2 rounded border border-line p-3">
-            <div className="flex items-start justify-between gap-1 mb-1.5">
-              <span className="text-xs font-medium text-ink2 leading-snug">payment-service</span>
-              <span className="mono text-2xs text-ink3 shrink-0">34%</span>
+          <div className="mx-4 mb-4 rounded-xl border border-line overflow-hidden">
+            <div className="px-4 pt-3 pb-3">
+              <div className="flex items-start justify-between gap-2 mb-1.5">
+                <span className="text-sm font-semibold text-ink2">payment-service</span>
+                <span className="mono text-sm text-ink3 shrink-0">34%</span>
+              </div>
+              <p className="text-sm text-ink3 leading-relaxed">
+                Retry storms on upstream timeout amplified pool pressure — a contributing factor, not the root cause.
+              </p>
             </div>
-            <p className="text-2xs text-ink3 leading-relaxed">
-              Retry storms on upstream timeout amplified pool exhaustion.
-            </p>
-            <ConfidenceBar pct={34} color="var(--ink-3)" />
+            <div className="h-0.5 bg-line">
+              <div className="h-full bg-ink3/40" style={{ width: '34%' }} />
+            </div>
           </div>
 
-          <SectionHeader className="mt-2">Affected services</SectionHeader>
-
-          <div className="flex flex-col gap-1 mx-3 mb-3">
+          <div className="px-5 pb-2 text-xs font-semibold text-ink3 uppercase tracking-widest">Affected services</div>
+          <div className="flex flex-col gap-1 mx-4 mb-4">
             {inc.services.map(svc => (
-              <div key={svc} className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-panel2 border border-line">
-                <div className="w-1.5 h-1.5 rounded-full shrink-0 bg-red opacity-70" />
-                <span className="mono text-2xs text-ink2 truncate">{svc}</span>
+              <div key={svc} className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-panel2 border border-line">
+                <div className="w-2 h-2 rounded-full bg-red shrink-0 opacity-70" />
+                <span className="mono text-sm text-ink2 truncate">{svc}</span>
               </div>
             ))}
           </div>
 
         </div>
 
-        {/* Centre — causal graph */}
+        {/* Centre pane — graph / agents / evidence */}
         <div className="flex-1 min-w-0 flex flex-col">
 
           {/* Tab bar */}
-          <div className="flex items-center gap-4 px-4 py-2 border-b border-line shrink-0">
-            <TabBtn active={panel === 'graph'} onClick={() => setPanel('graph')}>
-              Causal graph
-            </TabBtn>
-            <TabBtn active={panel === 'agents'} onClick={() => setPanel('agents')}>
-              Agents
-              <span className="ml-1.5 w-1.5 h-1.5 rounded-full bg-fire animate-pulse-slow inline-block" />
-            </TabBtn>
-            <div className="ml-auto mono text-2xs text-ink3">
+          <div className="border-b border-line px-5 flex items-center gap-1 h-10 shrink-0 bg-panel">
+            {(['graph', 'agents', 'evidence'] as CentreTab[]).map(t => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`px-3 py-1 rounded text-sm capitalize transition-colors ${
+                  tab === t ? 'text-ink bg-panel2' : 'text-ink3 hover:text-ink2'
+                }`}
+              >
+                {t === 'graph' ? 'Causal graph' : t === 'agents' ? 'AI agents' : 'Evidence'}
+                {t === 'agents' && (
+                  <span className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full bg-fire animate-pulse-slow" />
+                )}
+              </button>
+            ))}
+            <div className="ml-auto mono text-xs text-ink3">
               {DEMO_NODES.length} nodes · {DEMO_EDGES.length} edges
             </div>
           </div>
 
-          <div className="flex-1 min-h-0">
-            {panel === 'graph' ? (
+          <div className="flex-1 min-h-0 overflow-hidden">
+            {tab === 'graph' && (
               <CausalGraph nodes={DEMO_NODES} edges={DEMO_EDGES} onSelect={setSelected} />
-            ) : (
-              <div className="overflow-y-auto h-full">
+            )}
+            {tab === 'agents' && (
+              <div className="overflow-y-auto h-full p-5">
                 <AgentStatus />
+              </div>
+            )}
+            {tab === 'evidence' && (
+              <div className="overflow-auto h-full">
+                <EvidenceTable />
               </div>
             )}
           </div>
 
         </div>
 
-        {/* Right column — node detail */}
-        <div className="w-56 shrink-0 border-l border-line overflow-y-auto">
-          <SectionHeader>
-            {selected ? 'Event detail' : 'Select a node'}
-          </SectionHeader>
+        {/* Right pane — node detail */}
+        <div className="w-72 shrink-0 border-l border-line flex flex-col overflow-y-auto bg-panel">
+          <div className="px-5 pt-4 pb-2 text-xs font-semibold text-ink3 uppercase tracking-widest">
+            {selected ? 'Event detail' : 'Graph inspector'}
+          </div>
           <NodeDetail node={selected} />
         </div>
 
       </div>
-
     </div>
   )
 }
 
-/* ── Small shared primitives ────────────────────────────────────────── */
-
-function Metric({ label, value, color }: { label: string; value: string; color?: 'teal' | 'amber' | 'red' }) {
+function Kpi({ label, value, color }: { label: string; value: string; color?: 'teal' | 'amber' | 'red' }) {
   const c = color === 'teal' ? 'text-teal' : color === 'amber' ? 'text-amber' : color === 'red' ? 'text-red' : 'text-ink'
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="mono text-2xs text-ink3 uppercase tracking-widest leading-none">{label}</span>
-      <span className={`mono text-sm font-semibold tabular-nums leading-tight ${c}`}>{value}</span>
+      <span className="text-xs text-ink3 uppercase tracking-widest font-medium">{label}</span>
+      <span className={`mono text-base font-bold tabular-nums ${c}`}>{value}</span>
     </div>
   )
 }
 
-function SectionHeader({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+function EvidenceTable() {
+  const rows = DEMO_EVENTS
   return (
-    <div className={`px-3 pt-3 pb-1.5 mono text-2xs text-ink3 uppercase tracking-widest ${className}`}>
-      {children}
-    </div>
-  )
-}
-
-function ConfidenceBar({ pct, color }: { pct: number; color: string }) {
-  return (
-    <div className="mt-2 h-px bg-line2 rounded-full overflow-hidden">
-      <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
-    </div>
-  )
-}
-
-function TabBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`flex items-center text-xs pb-1 border-b-2 transition-colors ${
-        active ? 'text-ink border-fire' : 'text-ink3 border-transparent hover:text-ink2'
-      }`}
-    >
-      {children}
-    </button>
+    <table className="w-full border-collapse">
+      <thead className="sticky top-0 bg-panel border-b border-line z-10">
+        <tr>
+          {['Time', 'Service', 'Type', 'Severity', 'Message'].map(h => (
+            <th key={h} className="px-4 py-2.5 text-left text-xs text-ink3 font-medium uppercase tracking-widest whitespace-nowrap">
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(ev => (
+          <tr key={ev.id} className="border-b border-line hover:bg-panel2 transition-colors">
+            <td className="px-4 py-2.5 mono text-xs text-ink3 whitespace-nowrap">
+              {new Date(ev.timestamp).toLocaleTimeString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            </td>
+            <td className="px-4 py-2.5 text-sm font-medium text-fire">{ev.service}</td>
+            <td className="px-4 py-2.5 mono text-xs text-ink3">{ev.sourceType}</td>
+            <td className="px-4 py-2.5">
+              <span className={`mono text-xs font-semibold ${
+                ev.severity === 'CRITICAL' || ev.severity === 'ERROR' ? 'text-red' :
+                ev.severity === 'WARN' ? 'text-amber' : 'text-ink3'
+              }`}>{ev.severity}</span>
+            </td>
+            <td className="px-4 py-2.5 text-sm text-ink2 max-w-xs truncate">{ev.message}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }

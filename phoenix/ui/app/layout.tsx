@@ -3,8 +3,8 @@ import './globals.css'
 import { Nav } from '@/components/Nav'
 
 export const metadata: Metadata = {
-  title: 'Phoenix',
-  description: 'Incident reconstruction and root cause analysis',
+  title: 'Phoenix — Incident Time Machine',
+  description: 'Causal analysis, simulation, and repair for production incidents.',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

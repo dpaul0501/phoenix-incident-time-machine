@@ -5,42 +5,43 @@
 @tailwind utilities;
 
 :root {
-  --bg:          #080810;
-  --panel:       #0d0d18;
-  --panel-2:     #111120;
-  --line:        #1c1c2e;
-  --line-2:      #252538;
-  --fire:        #e8622a;
-  --fire-muted:  rgba(232, 98, 42, 0.08);
-  --fire-ring:   rgba(232, 98, 42, 0.22);
-  --teal:        #00c896;
-  --teal-muted:  rgba(0, 200, 150, 0.08);
-  --red:         #e8395a;
-  --red-muted:   rgba(232, 57, 90, 0.08);
-  --amber:       #c97d1a;
-  --blue:        #3d7fe8;
-  --purple:      #7c5aed;
-  --ink:         #ddddf0;
-  --ink-2:       #8888a8;
-  --ink-3:       #44445a;
+  --bg:          #09090f;
+  --panel:       #0f0f1a;
+  --panel-2:     #141424;
+  --line:        #1e1e30;
+  --line-2:      #282840;
+  --fire:        #f97316;
+  --fire-muted:  rgba(249, 115, 22, 0.08);
+  --fire-ring:   rgba(249, 115, 22, 0.22);
+  --teal:        #10b981;
+  --teal-muted:  rgba(16, 185, 129, 0.08);
+  --red:         #ef4444;
+  --red-muted:   rgba(239, 68, 68, 0.08);
+  --amber:       #f59e0b;
+  --blue:        #3b82f6;
+  --purple:      #8b5cf6;
+  --ink:         #f1f1f8;
+  --ink-2:       #9494b0;
+  --ink-3:       #4a4a65;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-html { font-size: 13px; }
+html { font-size: 16px; }
 
 body {
   background: var(--bg);
   color: var(--ink);
   font-family: 'Inter', system-ui, sans-serif;
+  font-size: 15px;
   font-weight: 400;
-  line-height: 1.5;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection { background: var(--fire-ring); }
 
-::-webkit-scrollbar { width: 3px; height: 3px; }
+::-webkit-scrollbar { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 2px; }
 
