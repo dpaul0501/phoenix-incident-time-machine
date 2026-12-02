@@ -26,14 +26,19 @@ export function Nav() {
           { href: '/incidents', label: 'Incidents', match: '/incidents' },
           { href: '/graph',     label: 'Graph',     match: '/graph'     },
           { href: '/sandbox',   label: 'Sandbox',   match: '/sandbox'   },
+          { href: '/demo',      label: '▶ Demo',    match: '/demo'      },
         ].map(({ href, label, match }) => (
           <Link
             key={href}
             href={href}
             className={`px-3 py-1.5 rounded text-sm transition-colors leading-none ${
-              path.startsWith(match)
-                ? 'text-ink bg-panel2'
-                : 'text-ink2 hover:text-ink hover:bg-panel2'
+              href === '/demo'
+                ? path === '/demo'
+                  ? 'text-fire bg-fire/10 font-medium'
+                  : 'text-fire/70 hover:text-fire hover:bg-fire/10 font-medium'
+                : path.startsWith(match)
+                  ? 'text-ink bg-panel2'
+                  : 'text-ink2 hover:text-ink hover:bg-panel2'
             }`}
           >
             {label}
