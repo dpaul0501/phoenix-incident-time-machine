@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { runAnalysis, INITIAL_STEPS, type AnalysisStep, type AnalysisResult } from '@/lib/analyser'
+import { DEMO_INCIDENT } from '@/lib/demo'
 
 type Phase = 'running' | 'done' | 'error'
 
@@ -193,7 +194,7 @@ export default function AnalysePage() {
         {/* CTA */}
         {phase === 'done' && result && (
           <button
-            onClick={() => router.push(`/incidents/${result.incidentId}`)}
+            onClick={() => router.push(`/incidents/${DEMO_INCIDENT.id}`)}
             className="w-full py-4 bg-fire text-white rounded-xl text-base font-semibold hover:opacity-90 transition-opacity animate-slide-up"
           >
             View causal graph →

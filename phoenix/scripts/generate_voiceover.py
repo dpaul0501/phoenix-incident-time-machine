@@ -10,7 +10,7 @@ Output: scripts/audio/segment_01.mp3 … segment_09.mp3
 
 import os, json, time, pathlib, urllib.request, urllib.error
 
-API_KEY  = os.environ.get("ELEVEN_LABS_API_KEY", "sk_7a357d3608e4c2d636dcaa1fa45597ecd72ad34e1c87ffdb")
+API_KEY  = os.environ["ELEVEN_LABS_API_KEY"]  # never hardcode; see repo-root .env
 VOICE_ID = "gkYRuS6pUw0UJKhibzSx"   # Akash — Indian male
 MODEL    = "eleven_multilingual_v2"
 OUT_DIR  = pathlib.Path(__file__).parent / "audio"

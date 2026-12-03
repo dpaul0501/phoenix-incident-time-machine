@@ -262,7 +262,7 @@ export default function VideoDemo() {
         <iframe
           ref={iframeRef}
           key={ch.route}  // force reload on route change
-          src={`http://localhost:3000${ch.route}`}
+          src={ch.route}
           className="w-full h-full"
           style={{ border: 'none', display: 'block' }}
           title={ch.title}
