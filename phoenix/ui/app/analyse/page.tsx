@@ -1,9 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { runAnalysis, INITIAL_STEPS, type AnalysisStep, type AnalysisResult } from '@/lib/analyser'
 import { DEMO_INCIDENT } from '@/lib/demo'
+import { analyseLogs, AnalysisError } from '@/lib/llm'
+import { saveCustomBundle, type IncidentBundle } from '@/lib/bundle'
+import { keyFor, DEFAULT_MODEL, PROVIDER_LABEL, type Provider } from '@/lib/keys'
 
 type Phase = 'running' | 'done' | 'error'
 
@@ -75,27 +78,88 @@ function StepRow({ step, index }: { step: AnalysisStep; index: number }) {
   )
 }
 
+function summarise(b: IncidentBundle): AnalysisResult {
+  return {
+    incidentId:    b.routeId,
+    eventsFound:   b.events.length,
+    servicesFound: b.incident.services,
+    timeRange:     { start: b.events[0].timestamp, end: b.events[b.events.length - 1].timestamp },
+    skewCorrected: b.skew.corrected,
+    skewDetail:    b.skew.detail,
+    rootCauses:    b.rootCauses,
+    graph:         { nodes: b.nodes.length, edges: b.edges.length },
+  }
+}
+
 export default function AnalysePage() {
   const router = useRouter()
   const [steps,  setSteps]  = useState<AnalysisStep[]>(INITIAL_STEPS)
   const [phase,  setPhase]  = useState<Phase>('running')
   const [result, setResult] = useState<AnalysisResult | null>(null)
+  const [error,  setError]  = useState('')
+  const [target, setTarget] = useState(DEMO_INCIDENT.id)
+  const started = useRef(false)
 
   useEffect(() => {
-    const stored = typeof window !== 'undefined'
-      ? localStorage.getItem('phoenix_analysis_input')
-      : null
-
+    // Run once: React StrictMode re-runs effects in development, which would bill a second API call.
+    if (started.current) return
+    started.current = true
+    const stored = localStorage.getItem('phoenix_analysis_input')
     const input = stored
-      ? JSON.parse(stored)
+      ? JSON.parse(stored) as { raw: string; source: 'paste' | 'upload' | 'demo'; provider?: Provider; model?: string }
       : { raw: '', source: 'demo' as const }
 
-    runAnalysis(input, updatedSteps => setSteps(updatedSteps))
-      .then(res => {
-        setResult(res)
+    if (input.source === 'demo') {
+      runAnalysis(input, updatedSteps => setSteps(updatedSteps))
+        .then(res => { setResult(res); setPhase('done') })
+        .catch(() => { setError('Something went wrong during analysis.'); setPhase('error') })
+      return
+    }
+
+    // Your own logs: analysed by the provider you chose, with your key.
+    const provider = input.provider ?? 'anthropic'
+    const model = input.model || DEFAULT_MODEL[provider]
+    const who = `${PROVIDER_LABEL[provider]} · ${model}`
+    const lines = input.raw.split('\n').filter(l => l.trim()).length
+    const set = (i: number, patch: Partial<AnalysisStep>, base: AnalysisStep[]) =>
+      base.map((s, j) => (j === i ? { ...s, ...patch } : s))
+
+    let current = INITIAL_STEPS.map(s => ({ ...s }))
+    current = set(0, { status: 'complete', progress: 100, detail: `✓ ${lines} lines read` }, current)
+    current = set(1, { status: 'running', progress: 5, detail: `Sending to ${who}…` }, current)
+    setSteps(current)
+
+    const t0 = Date.now()
+    const timer = setInterval(() => {
+      const secs = Math.round((Date.now() - t0) / 1000)
+      // Progress eases towards 90% while we wait on the model; it has no real progress signal.
+      const prog = Math.min(90, Math.round(90 * (1 - Math.exp(-secs / 45))))
+      setSteps(prev => set(1, { progress: prog, detail: `${who} is reconstructing the incident… ${secs}s` }, prev))
+    }, 1000)
+
+    analyseLogs(provider, keyFor(provider), model, input.raw)
+      .then(bundle => {
+        clearInterval(timer)
+        saveCustomBundle(bundle)
+        setSteps(prev => {
+          let s = set(1, { status: 'complete', progress: 100, detail: `✓ ${bundle.skew.corrected ? bundle.skew.detail : 'Timestamps normalised'}` }, prev)
+          s = set(2, { status: 'complete', progress: 100, detail: `✓ ${bundle.nodes.length} nodes, ${bundle.edges.length} edges` }, s)
+          s = set(3, { status: 'complete', progress: 100, detail: bundle.rootCauses[0]
+            ? `✓ ${bundle.rootCauses.length} hypothes${bundle.rootCauses.length === 1 ? 'is' : 'es'}, top at ${Math.round(bundle.rootCauses[0].confidence * 100)}% confidence`
+            : '✓ No root cause identified' }, s)
+          return s
+        })
+        setTarget(bundle.routeId)
+        setResult(summarise(bundle))
         setPhase('done')
       })
-      .catch(() => setPhase('error'))
+      .catch(err => {
+        clearInterval(timer)
+        setSteps(prev => set(1, { status: 'error', detail: '' }, prev))
+        setError(err instanceof AnalysisError ? err.message : `Analysis failed: ${err instanceof Error ? err.message : String(err)}`)
+        setPhase('error')
+      })
+
   }, [])
 
   const totalProgress = Math.round(
@@ -119,7 +183,7 @@ export default function AnalysePage() {
           </div>
           {phase === 'running' && (
             <p className="text-base text-ink2">
-              Building the causal chain from your logs. This takes a few seconds.
+              Building the causal chain from your logs. With your own logs this can take a minute or two.
             </p>
           )}
           {phase === 'done' && result && (
@@ -194,7 +258,7 @@ export default function AnalysePage() {
         {/* CTA */}
         {phase === 'done' && result && (
           <button
-            onClick={() => router.push(`/incidents/${DEMO_INCIDENT.id}`)}
+            onClick={() => router.push(`/incidents/${target}/`)}
             className="w-full py-4 bg-fire text-white rounded-xl text-base font-semibold hover:opacity-90 transition-opacity animate-slide-up"
           >
             View causal graph →
@@ -203,7 +267,7 @@ export default function AnalysePage() {
 
         {phase === 'error' && (
           <div className="text-center">
-            <p className="text-base text-ink2 mb-4">Something went wrong during analysis.</p>
+            <p className="text-base text-ink2 mb-4">{error || 'Something went wrong during analysis.'}</p>
             <button
               onClick={() => router.push('/')}
               className="px-6 py-3 bg-panel border border-line2 text-ink rounded-lg text-base hover:bg-panel2 transition-colors"

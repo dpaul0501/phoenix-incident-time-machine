@@ -2,7 +2,7 @@
 
 import { useState, useRef } from 'react'
 import Link from 'next/link'
-import { DEMO_INCIDENT, DEMO_PATCHES } from '@/lib/demo'
+import { useIncident } from '@/components/IncidentProvider'
 import { runSimulation, type SimulationConfig, type SimulationEvent, type SimulationResult } from '@/lib/simulator'
 
 type RunState = 'idle' | 'running' | 'done'
@@ -47,7 +47,8 @@ function EventRow({ ev }: { ev: SimulationEvent }) {
 }
 
 export default function SimulationPage() {
-  const inc = DEMO_INCIDENT
+  const bundle = useIncident()
+  const { resourceLabel, resourceCapacity } = bundle.simulation
 
   const [config, setConfig] = useState<SimulationConfig>({
     snapshotOffset: '5min',
@@ -58,7 +59,7 @@ export default function SimulationPage() {
   const [events,    setEvents]    = useState<SimulationEvent[]>([])
   const [result,    setResult]    = useState<SimulationResult | null>(null)
   const [liveRate,  setLiveRate]  = useState<number>(0)
-  const [liveConns, setLiveConns] = useState<number>(50)
+  const [liveConns, setLiveConns] = useState<number>(resourceCapacity ?? 0)
   const logRef = useRef<HTMLDivElement>(null)
 
   async function handleRun() {
@@ -66,9 +67,10 @@ export default function SimulationPage() {
     setEvents([])
     setResult(null)
     setLiveRate(0)
-    setLiveConns(50)
+    setLiveConns(resourceCapacity ?? 0)
 
-    const res = await runSimulation(config, (ev, idx, total) => {
+    const scenario = (config.patchId && bundle.simulation.byPatch[config.patchId]) || bundle.simulation.baseline
+    const res = await runSimulation(config, scenario, (ev, idx, total) => {
       setEvents(prev => [...prev, ev])
       if (ev.errorRate  !== undefined) setLiveRate(ev.errorRate)
       if (ev.connections !== undefined) setLiveConns(ev.connections)
@@ -83,7 +85,7 @@ export default function SimulationPage() {
   }
 
   const selectedPatch = config.patchId
-    ? DEMO_PATCHES.find(p => p.id === config.patchId) ?? null
+    ? bundle.patches.find(p => p.id === config.patchId) ?? null
     : null
 
   return (
@@ -92,10 +94,14 @@ export default function SimulationPage() {
       {/* ── Left: controls ──────────────────────────────────────────── */}
       <div className="w-72 shrink-0 border-r border-line flex flex-col bg-panel">
         <div className="px-5 py-4 border-b border-line">
-          <Link href={`/incidents/${inc.id}`} className="text-sm text-ink3 hover:text-ink2 transition-colors">← workspace</Link>
-          <h2 className="text-lg font-semibold text-ink mt-3 leading-snug">Sandbox simulator</h2>
+          <Link href={`/incidents/${bundle.routeId}`} className="text-sm text-ink3 hover:text-ink2 transition-colors">← workspace</Link>
+          <h2 className="text-lg font-semibold text-ink mt-3 leading-snug">
+            {bundle.source === 'llm' ? 'Projected replay' : 'Sandbox simulator'}
+          </h2>
           <p className="text-sm text-ink2 mt-1 leading-snug">
-            Replays the exact event sequence in an isolated environment with your chosen patch applied.
+            {bundle.source === 'llm'
+              ? `How ${bundle.producedBy} expects the incident to unfold with and without each patch, inferred from your logs. Not executed — verify in a real sandbox.`
+              : 'Replays the exact event sequence in an isolated environment with your chosen patch applied.'}
           </p>
         </div>
 
@@ -158,7 +164,7 @@ export default function SimulationPage() {
               >
                 None — baseline replay
               </button>
-              {DEMO_PATCHES.map(p => (
+              {bundle.patches.map(p => (
                 <button
                   key={p.id}
                   onClick={() => setConfig(c => ({ ...c, patchId: p.id }))}
@@ -232,12 +238,16 @@ export default function SimulationPage() {
             color={liveRate > 5 ? 'red' : liveRate > 1 ? 'amber' : runState === 'idle' ? 'neutral' : 'teal'}
           />
           <div className="vr" />
-          <LiveMetric
-            label="DB connections"
-            value={runState === 'idle' ? '—' : `${liveConns}/50`}
-            color={liveConns >= 50 ? 'red' : liveConns > 40 ? 'amber' : runState === 'idle' ? 'neutral' : 'teal'}
-          />
-          <div className="vr" />
+          {resourceLabel && resourceCapacity ? (
+            <>
+              <LiveMetric
+                label={resourceLabel}
+                value={runState === 'idle' ? '—' : `${liveConns}/${resourceCapacity}`}
+                color={liveConns >= resourceCapacity ? 'red' : liveConns > resourceCapacity * 0.8 ? 'amber' : runState === 'idle' ? 'neutral' : 'teal'}
+              />
+              <div className="vr" />
+            </>
+          ) : null}
           <LiveMetric
             label="Events replayed"
             value={runState === 'idle' ? '—' : String(events.length)}
@@ -320,7 +330,7 @@ export default function SimulationPage() {
               {result.passed && (
                 <div className="mt-4 flex gap-3">
                   <Link
-                    href={`/incidents/${inc.id}/repair`}
+                    href={`/incidents/${bundle.routeId}/repair`}
                     className="px-4 py-2 bg-fire text-white rounded-lg text-sm font-semibold hover:opacity-90 transition-opacity"
                   >
                     View patch & approve →

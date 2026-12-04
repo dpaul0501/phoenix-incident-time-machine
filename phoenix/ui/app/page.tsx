@@ -1,7 +1,9 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { KeyPanel } from '@/components/KeyPanel'
+import { loadKeyConfig, saveKeyConfig, type KeyConfig } from '@/lib/keys'
 
 const DEMO_LOG = `2024-10-31T23:41:03Z INFO  inventory-service Deployed v2.14.1 — bulk inventory locking for flash sales
 2024-10-31T23:44:30Z WARN  inventory-service db.lock_wait_duration_ms at 87ms (baseline 12ms)
@@ -20,11 +22,22 @@ export default function HomePage() {
   const [text, setText] = useState('')
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [keyCfg, setKeyCfg] = useState<KeyConfig>({ provider: 'anthropic', model: 'claude-opus-5-5', apiKey: '', remember: false })
+  const [fileName, setFileName] = useState('')
+
+  useEffect(() => { setKeyCfg(loadKeyConfig()) }, [])
+
+  const hasKey = keyCfg.apiKey.length > 0 && keyCfg.model.length > 0
 
   function analyse(source: 'paste' | 'upload' | 'demo', content: string) {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('phoenix_analysis_input', JSON.stringify({ raw: content, source }))
+    if (source !== 'demo') {
+      if (!hasKey) return
+      saveKeyConfig(keyCfg)
     }
+    localStorage.setItem('phoenix_analysis_input', JSON.stringify({
+      raw: content, source,
+      ...(source !== 'demo' ? { provider: keyCfg.provider, model: keyCfg.model } : {}),
+    }))
     router.push('/analyse')
   }
 
@@ -33,9 +46,8 @@ export default function HomePage() {
     const f = files[0]
     const reader = new FileReader()
     reader.onload = e => {
-      const content = e.target?.result as string
-      setText(content)
-      setTab('paste')
+      setText(e.target?.result as string)
+      setFileName(f.name)
     }
     reader.readAsText(f)
   }
@@ -91,12 +103,13 @@ export default function HomePage() {
                 placeholder={`2024-10-31 23:46:55 ERROR inventory-service Lock timeout after 503ms for batch SKU-10042..10289\n2024-10-31 23:47:02 ERROR inventory-service DB connection pool exhausted: 50/50 connections\n2024-10-31 23:47:14 ERROR payment-service Upstream timeout calling inventory-service /reserve`}
                 spellCheck={false}
               />
+              <KeyPanel config={keyCfg} onChange={setKeyCfg} />
               <button
-                disabled={!text.trim()}
+                disabled={!text.trim() || !hasKey}
                 onClick={() => analyse('paste', text)}
                 className="w-full py-3 bg-fire text-white rounded-lg text-base font-semibold hover:opacity-90 transition-opacity disabled:opacity-30 disabled:cursor-not-allowed"
               >
-                Analyse →
+                {hasKey ? 'Analyse →' : 'Add an API key to analyse'}
               </button>
             </div>
           )}
@@ -129,14 +142,19 @@ export default function HomePage() {
                 className="hidden"
                 onChange={e => handleFiles(e.target.files)}
               />
-              {text && (
-                <button
-                  onClick={() => analyse('upload', text)}
-                  className="w-full py-3 bg-fire text-white rounded-lg text-base font-semibold hover:opacity-90 transition-opacity"
-                >
-                  Analyse →
-                </button>
+              {fileName && (
+                <div className="text-sm text-ink2 text-left">
+                  Loaded <span className="mono text-ink">{fileName}</span> · {text.split('\n').filter(l => l.trim()).length} lines
+                </div>
               )}
+              <KeyPanel config={keyCfg} onChange={setKeyCfg} />
+              <button
+                disabled={!text.trim() || !hasKey}
+                onClick={() => analyse('upload', text)}
+                className="w-full py-3 bg-fire text-white rounded-lg text-base font-semibold hover:opacity-90 transition-opacity disabled:opacity-30 disabled:cursor-not-allowed"
+              >
+                {!text.trim() ? 'Choose a file to analyse' : hasKey ? 'Analyse →' : 'Add an API key to analyse'}
+              </button>
             </div>
           )}
 

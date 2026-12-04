@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { DEMO_INCIDENT, DEMO_PATCHES, type PatchCandidate } from '@/lib/demo'
+import { useIncident } from '@/components/IncidentProvider'
 
 const STATUS_COLOR: Record<string, string> = {
   SANDBOX_PASS: 'text-teal',
@@ -33,9 +33,15 @@ function DiffLine({ line }: { line: string }) {
 }
 
 export default function RepairPage() {
-  const [selId, setSelId] = useState(DEMO_PATCHES[0].id)
-  const inc   = DEMO_INCIDENT
-  const patch = DEMO_PATCHES.find(p => p.id === selId) ?? DEMO_PATCHES[0]
+  const bundle  = useIncident()
+  const patches = bundle.patches
+  const inc     = bundle.incident
+  const [selId, setSelId] = useState(patches[0]?.id ?? '')
+  const patch = patches.find(p => p.id === selId) ?? patches[0]
+
+  if (!patch) {
+    return <div className="flex-1 flex items-center justify-center py-24 text-sm text-ink3">No patch candidates for this incident.</div>
+  }
 
   return (
     <div className="flex h-[calc(100vh-44px)] overflow-hidden">
@@ -43,13 +49,13 @@ export default function RepairPage() {
       {/* Sidebar */}
       <div className="w-56 border-r border-line flex flex-col shrink-0">
         <div className="px-4 py-3 border-b border-line">
-          <Link href={`/incidents/${inc.id}`} className="text-2xs text-ink3 hover:text-ink2 transition-colors">← workspace</Link>
+          <Link href={`/incidents/${bundle.routeId}`} className="text-2xs text-ink3 hover:text-ink2 transition-colors">← workspace</Link>
           <div className="font-medium text-sm text-ink mt-2 leading-snug">Repair candidates</div>
           <div className="mono text-2xs text-ink3 mt-0.5">{inc.id}</div>
         </div>
 
         <div className="flex flex-col gap-1 p-2 overflow-y-auto flex-1">
-          {DEMO_PATCHES.map(p => (
+          {patches.map(p => (
             <button
               key={p.id}
               onClick={() => setSelId(p.id)}
@@ -107,7 +113,7 @@ export default function RepairPage() {
               </button>
             )}
             <Link
-              href={`/incidents/${inc.id}/simulation`}
+              href={`/incidents/${bundle.routeId}/simulation`}
               className="px-3 py-1.5 text-xs text-ink2 border border-line2 rounded hover:text-ink transition-colors"
             >
               View simulation
@@ -118,6 +124,11 @@ export default function RepairPage() {
         {/* Description */}
         <div className="px-5 py-3 border-b border-line shrink-0">
           <p className="text-sm text-ink2">{patch.description}</p>
+          {bundle.source === 'llm' && (
+            <p className="text-xs text-amber mt-1.5">
+              Draft written by {bundle.producedBy} from your logs alone, without your source code. Error rates are its projection. Review the diff before applying it anywhere.
+            </p>
+          )}
         </div>
 
         {/* Diff */}

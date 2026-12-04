@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 
 export function Nav() {
   const path = usePathname() ?? ''
-  const onIncident = /^\/incidents\/INC-/.test(path)
+  const onIncident = /^\/incidents\/(INC-|custom)/.test(path)
   const incidentBase = onIncident ? path.split('/').slice(0, 3).join('/') : ''
 
   return (

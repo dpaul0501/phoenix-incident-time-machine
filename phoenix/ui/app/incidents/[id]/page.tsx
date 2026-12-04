@@ -6,14 +6,17 @@ import { CausalGraph } from '@/components/CausalGraph'
 import { TimelineViewer } from '@/components/TimelineViewer'
 import { NodeDetail } from '@/components/NodeDetail'
 import { AgentStatus } from '@/components/AgentStatus'
-import { DEMO_INCIDENT, DEMO_EVENTS, DEMO_NODES, DEMO_EDGES, type GraphNode } from '@/lib/demo'
+import { type GraphNode, type TimelineEvent } from '@/lib/demo'
+import { useIncident } from '@/components/IncidentProvider'
 
 type CentreTab = 'graph' | 'agents' | 'evidence'
 
 export default function IncidentWorkspace() {
   const [selected, setSelected] = useState<GraphNode | null>(null)
   const [tab,      setTab]      = useState<CentreTab>('graph')
-  const inc = DEMO_INCIDENT
+  const bundle = useIncident()
+  const inc = bundle.incident
+  const [primary, ...secondary] = bundle.rootCauses
 
   return (
     <div className="flex flex-col h-[calc(100vh-56px)] overflow-hidden">
@@ -29,24 +32,27 @@ export default function IncidentWorkspace() {
             <span className="mono text-xs font-semibold text-red shrink-0 px-2 py-0.5 rounded border border-red/20 bg-red/5">
               {inc.severity}
             </span>
-            <span className="text-sm text-teal shrink-0">Resolved</span>
+            <span className={`text-sm shrink-0 ${inc.status === 'RESOLVED' ? 'text-teal' : 'text-amber'}`}>{inc.status.charAt(0) + inc.status.slice(1).toLowerCase()}</span>
+            {bundle.producedBy && (
+              <span className="mono text-xs text-ink3 shrink-0 px-2 py-0.5 rounded border border-line2">AI analysis · {bundle.producedBy}</span>
+            )}
           </div>
           <div className="mono text-xs text-ink3 mt-0.5">{inc.id}</div>
         </div>
 
         <div className="flex items-center gap-8 shrink-0">
-          <Kpi label="MTTR"       value={`${inc.mttr} min`}                                              color="amber" />
+          <Kpi label="MTTR"       value={inc.mttr != null ? `${inc.mttr} min` : '—'}                                              color="amber" />
           <Kpi label="Confidence" value={`${Math.round((inc.rootCauseConfidence ?? 0) * 100)}%`}         color="teal"  />
           <Kpi label="Blast radius" value={`${inc.services.length} services`}                            color="red"   />
         </div>
 
         <div className="vr h-5" />
         <div className="flex gap-2 shrink-0">
-          <Link href={`/incidents/${inc.id}/simulation`}
+          <Link href={`/incidents/${bundle.routeId}/simulation`}
             className="px-4 py-2 rounded-lg border border-line2 text-sm text-ink2 hover:text-ink hover:bg-panel2 transition-colors">
             Sandbox
           </Link>
-          <Link href={`/incidents/${inc.id}/repair`}
+          <Link href={`/incidents/${bundle.routeId}/repair`}
             className="px-4 py-2 rounded-lg bg-fire text-white text-sm font-semibold hover:opacity-90 transition-opacity">
             View repair →
           </Link>
@@ -55,7 +61,7 @@ export default function IncidentWorkspace() {
 
       {/* ── Timeline ───────────────────────────────────────────────────── */}
       <div className="px-6 pt-4 pb-3 shrink-0">
-        <TimelineViewer events={DEMO_EVENTS} incidentStart={inc.detectedAt} />
+        <TimelineViewer events={bundle.events} incidentStart={inc.detectedAt} />
       </div>
 
       {/* ── Three-pane workspace ───────────────────────────────────────── */}
@@ -67,42 +73,42 @@ export default function IncidentWorkspace() {
           <div className="px-5 pt-4 pb-2 text-xs font-semibold text-ink3 uppercase tracking-widest">Root causes</div>
 
           {/* Primary */}
-          <div className="mx-4 mb-3 rounded-xl border border-fire/30 bg-fire/5 overflow-hidden">
-            <div className="px-4 pt-4 pb-3">
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <span className="text-base font-semibold text-fire leading-snug">inventory-service</span>
-                <span className="mono text-sm font-bold text-teal shrink-0">94%</span>
+          {primary && (
+            <div className="mx-4 mb-3 rounded-xl border border-fire/30 bg-fire/5 overflow-hidden">
+              <div className="px-4 pt-4 pb-3">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <span className="text-base font-semibold text-fire leading-snug">{primary.service}</span>
+                  <span className="mono text-sm font-bold text-teal shrink-0">{Math.round(primary.confidence * 100)}%</span>
+                </div>
+                <p className="text-sm text-ink2 leading-relaxed">{primary.summary}</p>
               </div>
-              <p className="text-sm text-ink2 leading-relaxed">
-                v2.14.1 applies a 500 ms lock timeout <em>per item</em>. At 248 items per batch, the cumulative wait exhausts all 50 DB connections and cascades to payment-service.
-              </p>
+              <div className="h-1 bg-line">
+                <div className="h-full bg-fire" style={{ width: `${Math.round(primary.confidence * 100)}%` }} />
+              </div>
+              <div className="px-4 py-2.5 flex gap-2">
+                <Link href={`/incidents/${bundle.routeId}/simulation`}
+                  className="text-xs text-fire hover:underline">
+                  Simulate counterfactual →
+                </Link>
+              </div>
             </div>
-            <div className="h-1 bg-line">
-              <div className="h-full bg-fire" style={{ width: '94%' }} />
-            </div>
-            <div className="px-4 py-2.5 flex gap-2">
-              <Link href={`/incidents/${inc.id}/simulation`}
-                className="text-xs text-fire hover:underline">
-                Simulate counterfactual →
-              </Link>
-            </div>
-          </div>
+          )}
 
-          {/* Secondary */}
-          <div className="mx-4 mb-4 rounded-xl border border-line overflow-hidden">
-            <div className="px-4 pt-3 pb-3">
-              <div className="flex items-start justify-between gap-2 mb-1.5">
-                <span className="text-sm font-semibold text-ink2">payment-service</span>
-                <span className="mono text-sm text-ink3 shrink-0">34%</span>
+          {/* Contributing factors */}
+          {secondary.map(rc => (
+            <div key={rc.service + rc.summary} className="mx-4 mb-4 rounded-xl border border-line overflow-hidden">
+              <div className="px-4 pt-3 pb-3">
+                <div className="flex items-start justify-between gap-2 mb-1.5">
+                  <span className="text-sm font-semibold text-ink2">{rc.service}</span>
+                  <span className="mono text-sm text-ink3 shrink-0">{Math.round(rc.confidence * 100)}%</span>
+                </div>
+                <p className="text-sm text-ink3 leading-relaxed">{rc.summary}</p>
               </div>
-              <p className="text-sm text-ink3 leading-relaxed">
-                Retry storms on upstream timeout amplified pool pressure — a contributing factor, not the root cause.
-              </p>
+              <div className="h-0.5 bg-line">
+                <div className="h-full bg-ink3/40" style={{ width: `${Math.round(rc.confidence * 100)}%` }} />
+              </div>
             </div>
-            <div className="h-0.5 bg-line">
-              <div className="h-full bg-ink3/40" style={{ width: '34%' }} />
-            </div>
-          </div>
+          ))}
 
           <div className="px-5 pb-2 text-xs font-semibold text-ink3 uppercase tracking-widest">Affected services</div>
           <div className="flex flex-col gap-1 mx-4 mb-4">
@@ -136,22 +142,22 @@ export default function IncidentWorkspace() {
               </button>
             ))}
             <div className="ml-auto mono text-xs text-ink3">
-              {DEMO_NODES.length} nodes · {DEMO_EDGES.length} edges
+              {bundle.nodes.length} nodes · {bundle.edges.length} edges
             </div>
           </div>
 
           <div className="flex-1 min-h-0 overflow-hidden">
             {tab === 'graph' && (
-              <CausalGraph nodes={DEMO_NODES} edges={DEMO_EDGES} onSelect={setSelected} />
+              <CausalGraph nodes={bundle.nodes} edges={bundle.edges} onSelect={setSelected} />
             )}
             {tab === 'agents' && (
               <div className="overflow-y-auto h-full p-5">
-                <AgentStatus />
+                <AgentStatus agents={bundle.agents} />
               </div>
             )}
             {tab === 'evidence' && (
               <div className="overflow-auto h-full">
-                <EvidenceTable />
+                <EvidenceTable events={bundle.events} />
               </div>
             )}
           </div>
@@ -181,8 +187,8 @@ function Kpi({ label, value, color }: { label: string; value: string; color?: 't
   )
 }
 
-function EvidenceTable() {
-  const rows = DEMO_EVENTS
+function EvidenceTable({ events }: { events: TimelineEvent[] }) {
+  const rows = events
   return (
     <table className="w-full border-collapse">
       <thead className="sticky top-0 bg-panel border-b border-line z-10">

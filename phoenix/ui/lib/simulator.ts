@@ -1,4 +1,5 @@
 import { DEMO_PATCHES } from './demo'
+import type { SimScenario } from './bundle'
 
 export interface SimulationConfig {
   snapshotOffset: '5min' | '10min' | 'first_anomaly'
@@ -95,23 +96,10 @@ function buildEvents(patchId: string | null): SimulationEvent[] {
   ]
 }
 
-/**
- * Run a simulation, streaming events via onEvent callback.
- * Returns the final SimulationResult when complete.
- */
-export async function runSimulation(
-  config: SimulationConfig,
-  onEvent: (event: SimulationEvent, index: number, total: number) => void,
-): Promise<SimulationResult> {
-  const patch  = config.patchId ? DEMO_PATCHES.find(p => p.id === config.patchId) ?? null : null
-  const events = buildEvents(config.patchId)
-  const delay  = SPEED_MS[config.speed]
-
-  for (let i = 0; i < events.length; i++) {
-    if (delay > 0) await tick(delay)
-    onEvent(events[i], i, events.length)
-  }
-
+/** The demo incident's replay for a patch (or null = baseline), as plain data. */
+export function demoScenario(patchId: string | null): SimScenario {
+  const patch  = patchId ? DEMO_PATCHES.find(p => p.id === patchId) ?? null : null
+  const events = buildEvents(patchId)
   const passed = patch ? patch.status === 'SANDBOX_PASS' : false
   const errorRateBefore = 18.7
   const errorRateAfter  = patch ? patch.errorRateAfter : 18.7
@@ -136,12 +124,32 @@ export async function runSimulation(
       'Retry storms produce a different path to the same connection exhaustion. The patch fails.'
   }
 
+  return { events, passed, errorRateBefore, errorRateAfter, explanation }
+}
+
+/**
+ * Replay a scenario, streaming events via onEvent at the configured speed.
+ * Returns the final SimulationResult when complete.
+ */
+export async function runSimulation(
+  config: SimulationConfig,
+  scenario: SimScenario,
+  onEvent: (event: SimulationEvent, index: number, total: number) => void,
+): Promise<SimulationResult> {
+  const { events } = scenario
+  const delay = SPEED_MS[config.speed]
+
+  for (let i = 0; i < events.length; i++) {
+    if (delay > 0) await tick(delay)
+    onEvent(events[i], i, events.length)
+  }
+
   return {
-    passed,
-    eventsReplayed: events.length,
-    errorRateBefore,
-    errorRateAfter,
-    explanation,
+    passed:          scenario.passed,
+    eventsReplayed:  events.length,
+    errorRateBefore: scenario.errorRateBefore,
+    errorRateAfter:  scenario.errorRateAfter,
+    explanation:     scenario.explanation,
     events,
   }
 }
